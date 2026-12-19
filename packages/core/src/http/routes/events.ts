@@ -8,7 +8,7 @@
  * {@link EVENTS_PENDING_LIMIT} events behind.
  */
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
-import { EVENT_TYPES, type MultitapEvent, type EventType } from '@multitap/api';
+import { EVENT_TYPES, type MultitapEvent, type EventType, text } from '@multitap/api';
 import { streamSSE } from 'hono/streaming';
 import { apiKeyActiveCached } from '../../auth/keys.ts';
 import type { EventFilter } from '../../events/bus.ts';
@@ -119,20 +119,14 @@ const eventsRoute = createRoute({
   security: BEARER_SECURITY,
   request: {
     query: z.object({
-      session: z
-        .string()
-        .min(1)
-        .max(100)
+      session: text({ min: 1, max: 100 })
         .optional()
         .openapi({
           param: { name: 'session', in: 'query' },
           description: 'Only events about this playback session.',
           example: 'ps_3q2x7wAbCdEfGhIjKlMnOp',
         }),
-      request: z
-        .string()
-        .min(1)
-        .max(100)
+      request: text({ min: 1, max: 100 })
         .optional()
         .openapi({
           param: { name: 'request', in: 'query' },
@@ -150,9 +144,7 @@ const eventsRoute = createRoute({
         }),
     }),
     headers: z.object({
-      'last-event-id': z
-        .string()
-        .max(64)
+      'last-event-id': text({ max: 64 })
         .optional()
         .openapi({
           param: { name: 'last-event-id', in: 'header' },

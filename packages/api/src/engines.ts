@@ -1,5 +1,6 @@
 /** Engine descriptors (okf:concept/engine-descriptor): configuration data used for ranking. */
 import { z } from 'zod';
+import { text } from './text.ts';
 
 export const ENGINE_TRANSPORTS = ['lan', 'tunnel'] as const;
 export type EngineTransport = (typeof ENGINE_TRANSPORTS)[number];
@@ -41,11 +42,9 @@ export const EngineCapabilitiesSchema = z
 export type EngineCapabilities = z.infer<typeof EngineCapabilitiesSchema>;
 
 const engineFields = {
-  name: z.string().trim().min(1).max(100).meta({ example: 'Home' }),
+  name: text({ min: 1, max: 100, trim: true }).meta({ example: 'Home' }),
   transport: z.enum(ENGINE_TRANSPORTS),
-  address: z
-    .string()
-    .max(2048)
+  address: text({ max: 2048 })
     .nullable()
     .meta({ description: 'Base URL of the engine, if known.', example: 'http://winbox.lan:11470' }),
   capabilities: EngineCapabilitiesSchema,
@@ -80,7 +79,7 @@ export const EngineInputSchema = z
   .object({
     ...engineFields,
     localAddon: engineFields.localAddon.optional(),
-    proxyPassword: z.string().max(MAX_PROXY_PASSWORD_LENGTH).nullable().optional().meta({
+    proxyPassword: text({ max: MAX_PROXY_PASSWORD_LENGTH }).nullable().optional().meta({
       description:
         "Write-only secret: the engine's `RIVULET_PROXY_PASSWORD` (`STREMIO_PROXY_PASSWORD` on Rivulet Engine v0.26.0 and earlier), sent as `api_password` on the `/proxy/stream` URLs Multitap builds (sources with `proxyHeaders`). Omitted keeps the stored value; an empty string or null clears it. Never returned: responses carry only `proxyPasswordSet`.",
       writeOnly: true,

@@ -17,6 +17,7 @@ import {
   UpdateItemPlayerStateSchema,
   UpdateProfileSchema,
   type LibraryItem,
+  text,
 } from '@multitap/api';
 import type { WriteResult } from '../../library/service.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
@@ -30,33 +31,29 @@ const json = <T extends z.ZodType>(description: string, schema: T) => ({
   content: { 'application/json': { schema } },
 });
 
-const profileId = z
-  .string()
-  .min(1)
-  .max(100)
-  .openapi({ param: { name: 'id', in: 'path' }, example: 'pr_3q2x7wAbCdEfGhIjKlMnOp' });
+const profileId = text({ min: 1, max: 100 }).openapi({
+  param: { name: 'id', in: 'path' },
+  example: 'pr_3q2x7wAbCdEfGhIjKlMnOp',
+});
 const ProfileParams = z.object({ id: profileId });
 const NextParams = z.object({
   id: profileId,
-  type: z
-    .string()
-    .min(1)
-    .max(100)
-    .openapi({ param: { name: 'type', in: 'path' }, example: 'series' }),
-  itemId: z
-    .string()
-    .min(1)
-    .max(500)
-    .openapi({ param: { name: 'itemId', in: 'path' }, example: 'tt0903747' }),
+  type: text({ min: 1, max: 100 }).openapi({
+    param: { name: 'type', in: 'path' },
+    example: 'series',
+  }),
+  itemId: text({ min: 1, max: 500 }).openapi({
+    param: { name: 'itemId', in: 'path' },
+    example: 'tt0903747',
+  }),
 });
 
 const VideoParams = z.object({
   ...NextParams.shape,
-  videoId: z
-    .string()
-    .min(1)
-    .max(500)
-    .openapi({ param: { name: 'videoId', in: 'path' }, example: 'tt0903747:1:1' }),
+  videoId: text({ min: 1, max: 500 }).openapi({
+    param: { name: 'videoId', in: 'path' },
+    example: 'tt0903747:1:1',
+  }),
 });
 const SeasonParams = z.object({
   ...NextParams.shape,
@@ -70,10 +67,7 @@ const SeasonParams = z.object({
     }),
 });
 const LibraryQuery = z.object({
-  type: z
-    .string()
-    .min(1)
-    .max(100)
+  type: text({ min: 1, max: 100 })
     .optional()
     .openapi({
       param: { name: 'type', in: 'query' },

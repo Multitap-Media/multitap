@@ -1,4 +1,5 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
+import { text } from '@multitap/api';
 import {
   API_KEY_SCOPES,
   createApiKey,
@@ -32,19 +33,15 @@ export const CreatedApiKeySchema = ApiKeySchema.extend({
 export const CreateApiKeySchema = z
   .object({
     scope: z.enum(API_KEY_SCOPES).openapi({ description: '`admin` implies `client`.' }),
-    label: z.string().trim().min(1).max(100).openapi({ example: 'my-player' }),
+    label: text({ min: 1, max: 100, trim: true }).openapi({ example: 'my-player' }),
   })
   .openapi('CreateApiKey');
 
 const IdParams = z.object({
-  id: z
-    .string()
-    .min(1)
-    .max(100)
-    .openapi({
-      param: { name: 'id', in: 'path' },
-      example: '0f8fad5b-d9cb-469f-a165-70867728950e',
-    }),
+  id: text({ min: 1, max: 100 }).openapi({
+    param: { name: 'id', in: 'path' },
+    example: '0f8fad5b-d9cb-469f-a165-70867728950e',
+  }),
 });
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());

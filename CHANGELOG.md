@@ -27,6 +27,16 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Fixed
+
+- **String length limits count characters.** zod's `.min()` and `.max()`
+  count UTF-16 code units, while the document's `minLength` and `maxLength`
+  count characters (code points), so a value that fit the document could be
+  refused (100 emoji are 200 code units). Validation now counts characters,
+  through `text({ min, max, trim })`, which `@multitap/api` exports with
+  `codePoints()`. The document is unchanged; requests accepted before are
+  still accepted.
+
 ## 0.2.3 (2026-12-19)
 
 ### Added
