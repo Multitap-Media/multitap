@@ -29,6 +29,6 @@ Also the `release` skill (`.claude/skills/release/SKILL.md`). No per-release app
 
 **Pitfall.** Never chain `git commit` after `pnpm run ci | grep`: the pipe hides CI's exit status. Read the `ci: ok` line or use `set -o pipefail`.
 
-Tags in this repository: `v0.2.0` (2026-10-29, the first commit), `v0.2.1` (2026-11-02), `v0.2.2` (2026-11-04) and `v0.2.3` (2026-12-19). Earlier releases (0.1.0 to 0.1.4) were tagged in the original repository: [[fact/core-release-history]].
+Tags in this repository: `v0.2.0` (2026-10-29, the first commit), `v0.2.1` (2026-11-02), `v0.2.2` (2026-11-04), `v0.2.3` (2026-12-19) and `v0.2.4` (2026-12-19). Earlier releases (0.1.0 to 0.1.4) were tagged in the original repository: [[fact/core-release-history]].
 
 Related: [[decision/core-public-repo-fresh-history]].

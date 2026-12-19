@@ -1,7 +1,7 @@
 # Multitap roadmap
 
 Everything outstanding for **Multitap** as a product: a menu of goals for filling
-out the service, not a schedule. Last updated 2026-12-19, at Multitap **0.2.3**.
+out the service, not a schedule. Last updated 2026-12-19, at Multitap **0.2.4**.
 
 ## What Multitap is
 

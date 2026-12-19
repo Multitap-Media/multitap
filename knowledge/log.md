@@ -1,4 +1,5 @@
 ## 2026-12-19
+* **Update**: Multitap 0.2.4 released (string length limits count characters; additive, so a patch). Updated `process/core-release.md` (the `v0.2.4` tag).
 * **Update**: String length limits count characters (code points) in validation, as the OpenAPI document's `minLength` and `maxLength` do: `text({ min, max, trim })` in `packages/api` replaces zod's `.min()`/`.max()` (UTF-16 code units) on every limited string in `packages/api` and the routes. The document is unchanged. Updated `architecture/core-api-testing.md`.
 * **Update**: Multitap 0.2.3 released (preparing ahead, live HLS and the phase 4 fixes; additive, so a patch). Updated `process/core-release.md` (the `v0.2.3` tag) and `concept/addon-aggregation.md` (links `architecture/addon-response-budget.md`, which had no links in). The ROADMAP header moves to 0.2.3 and drops the incremental-partials item, fixed in 0.2.2.
 

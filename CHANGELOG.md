@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.2.4 (2026-12-19)
+
 ### Fixed
 
 - **String length limits count characters.** zod's `.min()` and `.max()`
