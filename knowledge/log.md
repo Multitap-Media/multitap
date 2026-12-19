@@ -1,3 +1,6 @@
+## 2026-12-19
+* **Update**: Multitap 0.2.3 released (preparing ahead, live HLS and the phase 4 fixes; additive, so a patch). Updated `process/core-release.md` (the `v0.2.3` tag) and `concept/addon-aggregation.md` (links `architecture/addon-response-budget.md`, which had no links in). The ROADMAP header moves to 0.2.3 and drops the incremental-partials item, fixed in 0.2.2.
+
 ## 2026-11-16
 * **Update**: Updated concept `process/phase-4-core-checklist.md` (the scheduler fix and the retention of prepared sessions run again on the reference engine, on the merged fixes).
 * **Update**: A `full` session is kept for the prepare TTL (maintainer). Updated `architecture/engine-retention.md`, `architecture/engine-prepare-ahead.md` and `process/phase-4-core-checklist.md`.

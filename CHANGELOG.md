@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.2.3 (2026-12-19)
+
 ### Added
 
 - **Preparing ahead: `mode: 'full'` and `readyBy`.** `POST /v1/sessions` with

@@ -3,7 +3,7 @@ type: Component
 title: "Addon aggregation: routing, manifest hints, timeouts, series and subtitles"
 description: "How core queries addons: routing by resource, type and idPrefixes, manifest behaviour hints and needs-configuration, streams embedded in meta, the addon User-Agent, timeouts and partial results, series and bingeGroup, and subtitle aggregation and conversion."
 tags: [core, addons, aggregation, component]
-generated: { by: "agent/claude-sonnet-5.5", at: "2026-10-17T02:10:23Z" }
+generated: { by: "agent/claude-opus-5.5", at: "2026-12-19T14:30:06Z" }
 code_refs:
   - "packages/core/src/addons/"
   - "packages/core/src/subtitles/"
@@ -73,4 +73,4 @@ Source of truth for addon aggregation
 - **Subtitles:** addon subtitles are aggregated like streams. Core converts
   SRT/ASS to WebVTT (small JS converter) and serves them from `/v1/subtitles/…`.
 
-Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]].
+Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]], [addon response budget](../architecture/addon-response-budget.md) (the work budget every addon response is parsed within).

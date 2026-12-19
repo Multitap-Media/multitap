@@ -1,7 +1,7 @@
 # Multitap roadmap
 
 Everything outstanding for **Multitap** as a product: a menu of goals for filling
-out the service, not a schedule. Last updated 2026-11-04, at Multitap **0.2.2**.
+out the service, not a schedule. Last updated 2026-12-19, at Multitap **0.2.3**.
 
 ## What Multitap is
 
@@ -262,10 +262,6 @@ info findings stay in each area's progress concept.
   next progress report resets it; defer the advance to unload as
   stremio-core does. _Source:
   okf:core-review/bugs-library-mark-playing-watched-undone._
-- [ ] **Incremental source lists drop early partials** · S · `multitap` — an addon
-  that answers before the meta lookup finishes never gets its
-  `streams.partial`, and with a synthetic part no partial carries
-  `remaining: 0`. _Source: okf:core-review/bugs-library-incremental-partials._
 - [ ] **Torrent keys ignore the file choice** · S · `multitap` — without
   `fileIdx`, two episodes of one pack share a key; add `fileMustInclude` and
   the filename to the key. _Source:
