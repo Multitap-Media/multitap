@@ -14,6 +14,7 @@ import {
   SubtitleOffsetSchema,
   ViewerListSchema,
   type MediaToken,
+  text,
 } from '@multitap/api';
 import { MEDIA_PREFIX } from '../../gateway/app.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
@@ -29,19 +30,17 @@ const json = <T extends z.ZodType>(description: string, schema: T) => ({
 });
 
 const SessionParams = z.object({
-  id: z
-    .string()
-    .min(1)
-    .max(100)
-    .openapi({ param: { name: 'id', in: 'path' }, example: 'ps_3q2x7wAbCdEfGhIjKlMnOp' }),
+  id: text({ min: 1, max: 100 }).openapi({
+    param: { name: 'id', in: 'path' },
+    example: 'ps_3q2x7wAbCdEfGhIjKlMnOp',
+  }),
 });
 
 const SubjectParams = SessionParams.extend({
-  subject: z
-    .string()
-    .min(1)
-    .max(200)
-    .openapi({ param: { name: 'subject', in: 'path' }, example: 'living-room' }),
+  subject: text({ min: 1, max: 200 }).openapi({
+    param: { name: 'subject', in: 'path' },
+    example: 'living-room',
+  }),
 });
 
 const SubtitleOffsetParams = SessionParams.extend({

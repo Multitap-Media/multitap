@@ -22,6 +22,7 @@ import {
   type AddonStatus,
   type CatalogRef,
   type SearchSource,
+  text,
 } from '@multitap/api';
 import type { ExtraProp, ExtraValue, ManifestCatalog } from '@multitap/addon-protocol';
 import { addonStatus, type CatalogEntry } from '../../addons/index.ts';
@@ -37,22 +38,14 @@ import type { AppDeps, AppEnv } from '../types.ts';
 
 const tags = ['browse'];
 
-const typeParam = z
-  .string()
-  .min(1)
-  .max(64)
-  .openapi({
-    param: { name: 'type', in: 'path' },
-    description: 'Content type: `movie`, `series`, `channel`, `tv`, …',
-    example: 'movie',
-  });
+const typeParam = text({ min: 1, max: 64 }).openapi({
+  param: { name: 'type', in: 'path' },
+  description: 'Content type: `movie`, `series`, `channel`, `tv`, …',
+  example: 'movie',
+});
 
 const itemIdParam = (name: string, description: string, example: string) =>
-  z
-    .string()
-    .min(1)
-    .max(512)
-    .openapi({ param: { name, in: 'path' }, description, example });
+  text({ min: 1, max: 512 }).openapi({ param: { name, in: 'path' }, description, example });
 
 const badRequest = (description: string) => ({ 400: problemContent(description) });
 
@@ -91,19 +84,15 @@ const catalogRoute = createRoute({
   security: BEARER_SECURITY,
   request: {
     params: z.object({
-      addonId: z
-        .string()
-        .min(1)
-        .max(100)
-        .openapi({ param: { name: 'addonId', in: 'path' }, description: "Multitap's addon id." }),
+      addonId: text({ min: 1, max: 100 }).openapi({
+        param: { name: 'addonId', in: 'path' },
+        description: "Multitap's addon id.",
+      }),
       type: typeParam,
       id: itemIdParam('id', "The catalog's id in the addon's manifest.", 'top'),
     }),
     query: z.object({
-      search: z
-        .string()
-        .min(1)
-        .max(500)
+      search: text({ min: 1, max: 500 })
         .optional()
         .openapi({ param: { name: 'search', in: 'query' }, example: 'dune' }),
       skip: z
@@ -115,10 +104,7 @@ const catalogRoute = createRoute({
           description: 'Items to skip, for paging.',
           example: '100',
         }),
-      genre: z
-        .string()
-        .min(1)
-        .max(200)
+      genre: text({ min: 1, max: 200 })
         .optional()
         .openapi({ param: { name: 'genre', in: 'query' }, example: 'Horror' }),
     }),
@@ -158,29 +144,19 @@ const searchRoute = createRoute({
   security: BEARER_SECURITY,
   request: {
     query: z.object({
-      q: z
-        .string()
-        .min(1)
-        .max(500)
-        .openapi({
-          param: { name: 'q', in: 'query' },
-          description: 'The search text.',
-          example: 'dune',
-        }),
-      type: z
-        .string()
-        .min(1)
-        .max(64)
+      q: text({ min: 1, max: 500 }).openapi({
+        param: { name: 'q', in: 'query' },
+        description: 'The search text.',
+        example: 'dune',
+      }),
+      type: text({ min: 1, max: 64 })
         .optional()
         .openapi({
           param: { name: 'type', in: 'query' },
           description: 'Only search catalogs of this content type.',
           example: 'movie',
         }),
-      types: z
-        .string()
-        .min(1)
-        .max(512)
+      types: text({ min: 1, max: 512 })
         .optional()
         .openapi({
           param: { name: 'types', in: 'query' },
@@ -380,10 +356,7 @@ const streamsRoute = createRoute({
             "Preferred audio languages for ranking, comma-separated, most preferred first: ISO 639-2 (B or T) or 639-3 codes. Default: the profile's audio languages (with `profileId`), else the instance's `MULTITAP_SELECTION_PREFERRED_LANGUAGE`.",
           example: 'ita,eng',
         }),
-      preferBingeGroup: z
-        .string()
-        .min(1)
-        .max(MAX_BINGE_GROUP_LENGTH)
+      preferBingeGroup: text({ min: 1, max: MAX_BINGE_GROUP_LENGTH })
         .optional()
         .openapi({
           param: { name: 'preferBingeGroup', in: 'query' },
@@ -391,10 +364,7 @@ const streamsRoute = createRoute({
             "Rank candidates with this `bingeGroup` up (`binge.matchBonus`), e.g. the previous episode's session `bingeGroup`.",
           example: 'torrentio|1080p|WEB-DL',
         }),
-      profileId: z
-        .string()
-        .min(1)
-        .max(100)
+      profileId: text({ min: 1, max: 100 })
         .optional()
         .openapi({
           param: { name: 'profileId', in: 'query' },
@@ -452,10 +422,7 @@ const subtitlesRoute = createRoute({
           description: 'File size in bytes (the `videoSize` extra).',
           example: '1503238553',
         }),
-      filename: z
-        .string()
-        .min(1)
-        .max(500)
+      filename: text({ min: 1, max: 500 })
         .optional()
         .openapi({
           param: { name: 'filename', in: 'query' },

@@ -7,7 +7,12 @@
  * never are (okf:architecture/secrets-policy).
  */
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
-import { CreateSessionSchema, PlaybackSessionSchema, UpdateSessionSchema } from '@multitap/api';
+import {
+  CreateSessionSchema,
+  PlaybackSessionSchema,
+  UpdateSessionSchema,
+  text,
+} from '@multitap/api';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SessionError, type SessionErrorCode } from '../../sessions/service.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
@@ -22,11 +27,10 @@ const json = <T extends z.ZodType>(description: string, schema: T) => ({
 });
 
 const SessionParams = z.object({
-  id: z
-    .string()
-    .min(1)
-    .max(100)
-    .openapi({ param: { name: 'id', in: 'path' }, example: 'ps_3q2x7wAbCdEfGhIjKlMnOp' }),
+  id: text({ min: 1, max: 100 }).openapi({
+    param: { name: 'id', in: 'path' },
+    example: 'ps_3q2x7wAbCdEfGhIjKlMnOp',
+  }),
 });
 
 const noSession = 'No session with this id, or the API key is missing, invalid or revoked';

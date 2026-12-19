@@ -107,6 +107,22 @@ describe('errors', () => {
     ]);
   });
 
+  it('length limits count characters, as the document does, not UTF-16 code units', async () => {
+    const { app, keyFor } = await testApp();
+    const admin = await keyFor('admin');
+    const post = (label: string) =>
+      app.request('/v1/admin/api-keys', {
+        method: 'POST',
+        headers: { ...bearer(admin), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope: 'client', label }),
+      });
+    // 100 emoji are 200 UTF-16 code units, and within `maxLength: 100`.
+    expect((await post('\u{1f600}'.repeat(100))).ok).toBe(true);
+    expect((await post('\u{1f600}'.repeat(101))).status).toBe(400);
+    // Trimmed first: surrounding spaces don't count.
+    expect((await post(`  ${'a'.repeat(100)}  `)).ok).toBe(true);
+  });
+
   it('malformed JSON is a 400 problem, not a 500', async () => {
     const { app, keyFor } = await testApp();
     const res = await app.request('/v1/admin/api-keys', {

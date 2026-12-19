@@ -10,6 +10,7 @@
  * one-to-one onto JSON Schema.
  */
 import { z } from 'zod';
+import { text } from './text.ts';
 import { AddonStatusSchema } from './browse.ts';
 import { ENGINE_ID_PATTERN } from './engines.ts';
 import {
@@ -79,9 +80,9 @@ export const QUALITY_MAX_BITRATE = 200_000_000;
 
 export const SessionItemSchema = z
   .object({
-    type: z.string().min(1).max(100).meta({ example: 'series' }),
-    id: z.string().min(1).max(500).meta({ description: 'The meta id.', example: 'tt0903747' }),
-    videoId: z.string().min(1).max(500).optional().meta({
+    type: text({ min: 1, max: 100 }).meta({ example: 'series' }),
+    id: text({ min: 1, max: 500 }).meta({ description: 'The meta id.', example: 'tt0903747' }),
+    videoId: text({ min: 1, max: 500 }).optional().meta({
       description: 'The video id, for an episode.',
       example: 'tt0903747:1:1',
     }),
@@ -91,7 +92,7 @@ export type SessionItem = z.infer<typeof SessionItemSchema>;
 
 export const PickedSourceSchema = z
   .object({
-    key: z.string().min(1).max(200).meta({
+    key: text({ min: 1, max: 200 }).meta({
       description:
         'A candidate key from a source list (`SourceCandidate.key`). Keys expire with the list (`MULTITAP_STREAM_STORE_TTL_MS`); an expired one gets `409`.',
     }),
@@ -103,7 +104,7 @@ export const AutoSourceSchema = z
     auto: z.literal(true).meta({
       description: 'Let Multitap rank the sources and pick.',
     }),
-    preferBingeGroup: z.string().min(1).max(MAX_BINGE_GROUP_LENGTH).optional().meta({
+    preferBingeGroup: text({ min: 1, max: MAX_BINGE_GROUP_LENGTH }).optional().meta({
       description:
         "Prefer candidates with this `bingeGroup`: pass the previous episode's session `bingeGroup` to keep its release (auto-next). A strong rank bonus (`binge.matchBonus`); unplayable candidates stay unplayable, and the normal ranking is the fallback. Part of the session's identity.",
       example: 'torrentio|1080p|WEB-DL',
@@ -266,7 +267,7 @@ export type PlaybackSession = z.infer<typeof PlaybackSessionSchema>;
 /** Body of `POST /v1/sessions`. */
 export const CreateSessionSchema = z
   .object({
-    key: z.string().min(1).max(200).optional().meta({
+    key: text({ min: 1, max: 200 }).optional().meta({
       description:
         'Grouping key. A create with the key, item, source, delivery and quality of an open session returns that session (for auto-select, `preferredLanguage` counts too).',
       example: 'living-room',
@@ -303,7 +304,7 @@ export const CreateSessionSchema = z
         "The audio language the client wants to start with. Resolved to the session's `audioTrack` once the source is probed; not part of the identity (the media is the same).",
       example: 'ita',
     }),
-    profileId: z.string().min(1).max(100).optional().meta({
+    profileId: text({ min: 1, max: 100 }).optional().meta({
       description:
         "The profile this playback is for. Its audio languages are the preferred languages when the request has no `preferredLanguage` (request > profile > instance default); auto-select ranks the source the profile last played for this video up (`lastSource.matchBonus`); and when the session becomes ready its source is recorded as the profile's `lastSource` for the item. An unknown profile gets `400`. Part of an auto-select session's identity. Progress is still reported separately (`POST /v1/profiles/{id}/progress`).",
       example: 'pr_3q2x7wAbCdEfGhIjKlMnOp',
@@ -338,7 +339,7 @@ export type UpdateSession = z.infer<typeof UpdateSessionSchema>;
 export const TOKEN_MAX_TTL_SEC = 30 * 86_400;
 export const TOKEN_MIN_TTL_SEC = 60;
 
-const subject = z.string().min(1).max(200).meta({
+const subject = text({ min: 1, max: 200 }).meta({
   description: 'Opaque viewer id chosen by the client; used for revocation and telemetry.',
   example: 'living-room',
 });

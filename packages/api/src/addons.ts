@@ -6,6 +6,7 @@
  * so it maps one-to-one onto JSON Schema.
  */
 import { z } from 'zod';
+import { text } from './text.ts';
 
 const timestamp = z.iso.datetime().meta({ example: '2026-09-27T12:00:00.000Z' });
 
@@ -117,7 +118,7 @@ export type Addon = z.infer<typeof AddonSchema>;
 
 export const AddAddonSchema = z
   .object({
-    manifestUrl: z.string().min(1).max(4096).meta({
+    manifestUrl: text({ min: 1, max: 4096 }).meta({
       description:
         "The addon's transport URL, ending in `/manifest.json` (`stremio://` is read as `https://`). Secret: never returned.",
       example: 'https://v3-cinemeta.strem.io/manifest.json',
@@ -133,9 +134,12 @@ export type UpdateAddon = z.infer<typeof UpdateAddonSchema>;
 
 export const ReorderAddonsSchema = z
   .object({
-    ids: z.array(z.string().min(1).max(100)).max(1000).meta({
-      description: 'Every addon id in the collection, exactly once, in the new order.',
-    }),
+    ids: z
+      .array(text({ min: 1, max: 100 }))
+      .max(1000)
+      .meta({
+        description: 'Every addon id in the collection, exactly once, in the new order.',
+      }),
   })
   .meta({ id: 'ReorderAddons' });
 export type ReorderAddons = z.infer<typeof ReorderAddonsSchema>;

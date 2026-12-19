@@ -11,3 +11,4 @@ export * from './library.ts';
 export * from './ranking.ts';
 export * from './selection.ts';
 export * from './sessions.ts';
+export * from './text.ts';

@@ -10,6 +10,7 @@
  * bitrate limits exactly (1 Mb/s = 7.5 MB per minute).
  */
 import { z } from 'zod';
+import { text } from './text.ts';
 
 /** Upper bound for any single weight, so a typo can't dwarf every other rule by orders of magnitude. */
 export const RANKING_MAX_WEIGHT = 1_000_000;
@@ -192,7 +193,7 @@ export const SAFETY_PATTERN_MAX_LENGTH = 200;
 /** Most safety patterns or id prefixes. */
 export const SAFETY_MAX_ENTRIES = 100;
 
-const safetyEntry = z.string().min(1).max(SAFETY_PATTERN_MAX_LENGTH).regex(/\S/);
+const safetyEntry = text({ min: 1, max: SAFETY_PATTERN_MAX_LENGTH }).regex(/\S/);
 
 export const RankingSafetySchema = z
   .object({

@@ -24,6 +24,8 @@ hand.
 | Breaking changes | **oasdiff**, in CI | `pnpm run api:diff`, a step of `pnpm run ci`: diffs the generated document against the last release (the last `core-v*` tag) and fails on changes that would break a `/v1` client (`ERR`), unless `packages/api/breaking-accepted.txt` accepts them (the versioning rule is in [[architecture/core-v1-api]]). Where oasdiff isn't installed `ci` skips it with a warning; on Windows WSL's copy is used. The Linux copy made by `scripts/linux-run.sh` has no `.git`, so there it reports "not a git checkout" and skips: run it in the checkout. Before the first tag existed it only reported against `main` ([[process/build-plan]]). |
 | Developing against Multitap | **Prism** | A mock server from the same document, for client work without a running Multitap |
 
+**String lengths.** A string with a length limit is `text({ min, max, trim })` from `packages/api`, not `z.string().min().max()`. zod counts UTF-16 code units (`string.length`); the document's `minLength` and `maxLength` count characters (code points), so a value of emoji could fit the document and still be refused. `text()` counts characters and documents the same limits (since 2026-12-19; the generated document didn't change).
+
 **What the contract can't cover** (hand-written; this suite grows with features,
 not with endpoints):
 - **Behaviour rules:**

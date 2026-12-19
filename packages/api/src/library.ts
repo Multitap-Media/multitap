@@ -8,6 +8,7 @@
  * milliseconds, like stremio-core.
  */
 import { z } from 'zod';
+import { text } from './text.ts';
 import { MetaVideoSchema, POSTER_SHAPES } from './browse.ts';
 import { LanguageCodeSchema } from './selection.ts';
 import { SubtitleOffsetMsSchema } from './sessions.ts';
@@ -60,7 +61,7 @@ const PROFILE_SETTINGS_SHAPE = {
   secondarySubtitlesLanguage: language,
   subtitlesAutoSelect: z.boolean(),
   subtitlesSize: z.number().int().min(0).max(255).meta({ description: 'Percent.' }),
-  subtitlesFont: z.string().min(1).max(100),
+  subtitlesFont: text({ min: 1, max: 100 }),
   subtitlesBold: z.boolean(),
   subtitlesOffset: percent.meta({ description: 'Distance from the bottom, percent.' }),
   subtitlesTextColor: color,
@@ -165,10 +166,7 @@ export const ProfileSchema = z
   .meta({ id: 'Profile' });
 export type Profile = z.infer<typeof ProfileSchema>;
 
-const profileName = z
-  .string()
-  .min(1)
-  .max(100)
+const profileName = text({ min: 1, max: 100 })
   // ECMAScript's `\s` spelled out: `\S` alone reads differently in other regex
   // engines (the contract run's generator took U+00A0 for non-whitespace).
   .regex(
@@ -265,7 +263,7 @@ export type LastSource = z.infer<typeof LastSourceSchema>;
 export const MIN_PLAYBACK_SPEED = 0.0625;
 export const MAX_PLAYBACK_SPEED = 16;
 
-const trackLanguage = z.string().min(1).max(100).meta({
+const trackLanguage = text({ min: 1, max: 100 }).meta({
   description:
     "The track's language as the file or the addon tags it (usually ISO 639-2): a new session matches the stored choice by it, since track indexes change with the source.",
   example: 'eng',
@@ -292,7 +290,7 @@ export const ItemSubtitleChoiceSchema = z
       .object({
         kind: z.literal('addon'),
         lang: trackLanguage,
-        addonId: z.string().min(1).max(500).meta({ example: 'org.stremio.opensubtitlesv3' }),
+        addonId: text({ min: 1, max: 500 }).meta({ example: 'org.stremio.opensubtitlesv3' }),
         fileId: z
           .string()
           .regex(/^[A-Za-z0-9_-]{32}$/)
@@ -425,11 +423,11 @@ export const ProgressReportSchema = z
   .object({
     item: z
       .object({
-        type: z.string().min(1).max(100).meta({ example: 'series' }),
-        id: z.string().min(1).max(500).meta({ example: 'tt0903747' }),
+        type: text({ min: 1, max: 100 }).meta({ example: 'series' }),
+        id: text({ min: 1, max: 500 }).meta({ example: 'tt0903747' }),
       })
       .meta({ description: 'The meta item.' }),
-    videoId: z.string().min(1).max(500).optional().meta({
+    videoId: text({ min: 1, max: 500 }).optional().meta({
       description: 'The video playing; absent for a movie (the meta id is used).',
       example: 'tt0903747:1:1',
     }),
@@ -439,10 +437,10 @@ export const ProgressReportSchema = z
       description:
         'Default `progress`. Report a seek as `seek`, or the jump counts as time watched.',
     }),
-    name: z.string().max(500).optional().meta({
+    name: text({ max: 500 }).optional().meta({
       description: "The item's name, when the client has it; otherwise Multitap looks the meta up.",
     }),
-    poster: z.string().max(4096).optional(),
+    poster: text({ max: 4096 }).optional(),
   })
   .meta({
     id: 'ProgressReport',

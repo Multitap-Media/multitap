@@ -1,5 +1,11 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
-import { AddAddonSchema, AddonSchema, ReorderAddonsSchema, UpdateAddonSchema } from '@multitap/api';
+import {
+  AddAddonSchema,
+  AddonSchema,
+  ReorderAddonsSchema,
+  UpdateAddonSchema,
+  text,
+} from '@multitap/api';
 import { AddonCollectionError, addonView, type AddonRecord } from '../../addons/index.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
 import { problemContent, ProblemError } from '../problem.ts';
@@ -8,14 +14,10 @@ import type { AppDeps, AppEnv } from '../types.ts';
 const tags = ['admin: addons'];
 
 const IdParams = z.object({
-  id: z
-    .string()
-    .min(1)
-    .max(100)
-    .openapi({
-      param: { name: 'id', in: 'path' },
-      example: '0f8fad5b-d9cb-469f-a165-70867728950e',
-    }),
+  id: text({ min: 1, max: 100 }).openapi({
+    param: { name: 'id', in: 'path' },
+    example: '0f8fad5b-d9cb-469f-a165-70867728950e',
+  }),
 });
 
 const addonContent = (description: string) => ({
