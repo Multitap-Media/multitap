@@ -86,7 +86,7 @@ const PROFILE_SETTINGS_SHAPE = {
 const ClientBagSchema = z
   .record(z.string(), z.unknown())
   .refine((bag) => jsonBytes(bag) <= MAX_CLIENT_SETTINGS_BYTES, {
-    message: `The client settings must be at most ${String(MAX_CLIENT_SETTINGS_BYTES)} bytes of JSON.`,
+    error: `The client settings must be at most ${String(MAX_CLIENT_SETTINGS_BYTES)} bytes of JSON.`,
   });
 
 export const ProfileSettingsSchema = z

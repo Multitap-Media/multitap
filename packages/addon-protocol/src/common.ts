@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 /** A string the WHATWG URL parser accepts as an absolute URL (Rust's `url::Url`). */
 export const urlString = z.string().refine((value) => URL.canParse(value), {
-  message: 'Invalid URL',
+  error: 'Invalid URL',
 });
 
 /** `u16`, as used for `fileIdx`. */
