@@ -1,9 +1,9 @@
 ---
 type: Component
 title: "Addon aggregation: routing, manifest hints, timeouts, series and subtitles"
-description: "How core queries addons: routing by resource, type and idPrefixes, manifest behaviour hints and needs-configuration, streams embedded in meta, the addon User-Agent, timeouts and partial results, the retry of an empty search, series and bingeGroup, and subtitle aggregation and conversion."
+description: "How core queries addons: routing by resource, type and idPrefixes, manifest behaviour hints and needs-configuration, streams embedded in meta, the addon User-Agent, timeouts and partial results, series and bingeGroup, and subtitle aggregation and conversion."
 tags: [core, addons, aggregation, component]
-generated: { by: "agent/claude-code", at: "2026-12-28T18:30:00Z" }
+generated: { by: "agent/claude-opus-5.5", at: "2026-12-19T14:30:06Z" }
 code_refs:
   - "packages/core/src/addons/"
   - "packages/core/src/subtitles/"
@@ -55,14 +55,6 @@ Source of truth for addon aggregation
   only results from the current period count: a request that started before
   the circuit opened can't close it, extend the open window or free a second
   half-open trial; only the trial decides.
-- **Empty searches are asked once more.** A catalog `search` answered with no
-  items is repeated once with special characters (`:` so far,
-  `SEARCH_RETRY_CHARACTERS` in `addons/search-text.ts`) read as spaces: first
-  page only, never after an error, and within the one timeout. The retry has
-  its own cache entry and circuit verdict. Ids are never altered, so stream,
-  meta and subtitle requests are never repeated
-  ([[decision/search-retry-without-special-characters]], a draft: no addon
-  checked so far needs it).
 - **Caches follow the manifest:** a refresh that brings an unchanged manifest
   (compared as canonical JSON, keys sorted) only moves `fetchedAt`. A changed
   manifest, a disable or a removal forgets the addon's cached responses, its
@@ -81,4 +73,4 @@ Source of truth for addon aggregation
 - **Subtitles:** addon subtitles are aggregated like streams. Core converts
   SRT/ASS to WebVTT (small JS converter) and serves them from `/v1/subtitles/…`.
 
-Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]], [addon response budget](../architecture/addon-response-budget.md) (the work budget every addon response is parsed within).
+Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[decision/no-retry-without-special-characters]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]], [addon response budget](../architecture/addon-response-budget.md) (the work budget every addon response is parsed within).

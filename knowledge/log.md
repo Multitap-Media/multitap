@@ -1,7 +1,5 @@
 ## 2026-12-28
-* **Update**: Updated concept `decision/search-retry-without-special-characters.md` (evidence from live addons: Easynews+ fails on a `:` in the query it builds itself, and its search catalog is never empty, so the retry helps no addon checked so far; still a draft, with the recommendation to leave the retry out), with its `decision/index.md` entry, and `concept/addon-aggregation.md`.
-* **Creation**: Documented concept `decision/search-retry-without-special-characters.md` (an empty catalog search is asked once more without `:`; why stream requests can't be, with the options for them as a proposal; to be confirmed by the maintainer), with its `decision/index.md` and `project-map.md` entries.
-* **Update**: Updated concepts `concept/addon-aggregation.md` (the retry of an empty search), with its `concept/index.md` entry, and `architecture/core-subtitles-and-player-state.md` (the same, in the search fan-out).
+* **Creation**: Documented concept `decision/no-retry-without-special-characters.md` (maintainer decision: an empty addon answer is not asked again with special characters stripped; the evidence from live addons, the options considered, and the search retry that was built and removed), with its `decision/index.md` and `project-map.md` entries and a link from `concept/addon-aggregation.md`.
 
 ## 2026-12-19
 * **Update**: Multitap 0.2.4 released (string length limits count characters; additive, so a patch). Updated `process/core-release.md` (the `v0.2.4` tag).
