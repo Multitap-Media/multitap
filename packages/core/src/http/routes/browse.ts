@@ -498,7 +498,7 @@ const subtitleFileRoute = createRoute({
  */
 export function catalogExtras(
   catalog: Pick<ManifestCatalog, 'extra'>,
-  query: Record<string, string[]>,
+  query: Record<string, string[] | undefined>,
 ): ExtraValue[] {
   const byName = new Map<string, ExtraProp>(catalog.extra.map((prop) => [prop.name, prop]));
   const unknown = Object.keys(query).filter((name) => !byName.has(name));

@@ -1,4 +1,4 @@
-import { createMiddleware } from 'hono/factory';
+import type { MiddlewareHandler } from 'hono';
 import type { Db } from '../db/index.ts';
 import type { Logger } from '../log.ts';
 import { notFoundResponse, problemResponse } from '../http/problem.ts';
@@ -26,8 +26,8 @@ const BEARER = /^Bearer ([^\s]+)$/i;
 export function requireScope(
   scope: ApiKeyScope,
   deps: { db: Db; clock: Clock; logger?: Pick<Logger, 'warn'> },
-) {
-  return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+): MiddlewareHandler<{ Variables: AuthVariables }> {
+  return async (c, next) => {
     let principal = c.get('apiKey') as ApiKeyPrincipal | undefined;
     if (principal === undefined) {
       const match = BEARER.exec(c.req.header('Authorization') ?? '');
@@ -41,5 +41,5 @@ export function requireScope(
       return problemResponse(c, 403, { detail: `This route needs the '${scope}' scope.` });
     }
     await next();
-  });
+  };
 }

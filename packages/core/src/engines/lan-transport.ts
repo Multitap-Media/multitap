@@ -110,7 +110,7 @@ export function createLanTransport(
         init.signal?.removeEventListener('abort', onAbort);
       };
 
-      const requestInit: RequestInit & { dispatcher?: Agent } = {
+      const requestInit: Omit<RequestInit, 'dispatcher'> & { dispatcher?: Agent } = {
         method: init.method ?? 'GET',
         headers,
         body: init.body,

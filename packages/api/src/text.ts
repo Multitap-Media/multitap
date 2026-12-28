@@ -23,12 +23,12 @@ export function text(limits: { min?: number; max?: number; trim?: boolean }) {
   if (min !== undefined && min <= 1) schema = schema.min(min);
   if (min !== undefined && min > 1) {
     schema = schema.refine((value) => codePoints(value) >= min, {
-      message: `Too short: expected at least ${String(min)} characters`,
+      error: `Too short: expected at least ${String(min)} characters`,
     });
   }
   if (max !== undefined) {
     schema = schema.refine((value) => codePoints(value) <= max, {
-      message: `Too long: expected at most ${String(max)} characters`,
+      error: `Too long: expected at most ${String(max)} characters`,
     });
   }
   return schema.meta({

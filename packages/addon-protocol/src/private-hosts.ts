@@ -318,7 +318,9 @@ export class PrivateHostGuard {
     let url = new URL(input);
     for (let hop = 0; ; hop++) {
       const guarded = hop > 0 || options.trustFirstHop !== true;
-      const hopInit: RequestInit = {
+      const hopInit: Omit<RequestInit, 'dispatcher'> & {
+        dispatcher?: RequestInit['dispatcher'] | Agent;
+      } = {
         ...init,
         headers,
         redirect: 'manual',

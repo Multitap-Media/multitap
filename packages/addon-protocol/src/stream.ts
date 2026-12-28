@@ -83,7 +83,7 @@ export const ExternalSourceSchema = z
       source.androidTvUrl !== undefined ||
       source.tizenUrl !== undefined ||
       source.webosUrl !== undefined,
-    { message: 'Invalid StreamSource::External' },
+    { error: 'Invalid StreamSource::External' },
   );
 
 /** stremio-core's `StreamSource` variants, in its deserialization order. */

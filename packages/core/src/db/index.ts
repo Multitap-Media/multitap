@@ -194,8 +194,8 @@ const MIGRATION_LOCK_RETRY_MS = 50;
  * write lock is held before the migrator reads which migrations are applied.
  * Never destroyed: that would close the shared connection.
  */
-function migrationsDb(handle: SQLite.Database): Kysely<unknown> {
-  return new Kysely<unknown>({ dialect: new MigrationDialect({ database: handle }, handle) });
+function migrationsDb(handle: SQLite.Database): Db {
+  return new Kysely<Database>({ dialect: new MigrationDialect({ database: handle }, handle) });
 }
 
 class MigrationDialect extends SqliteDialect {

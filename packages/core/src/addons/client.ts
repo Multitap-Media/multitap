@@ -1,9 +1,9 @@
 import {
   AddonError,
+  AddonHttpStatusError,
   encodeResourcePath,
   fetchResource as stremioFetchResource,
   type AddonErrorCode,
-  type AddonHttpStatusError,
   type AddonRequestOptions,
   type DroppedItem,
   type ParsedResourceResponse,
@@ -84,15 +84,12 @@ export function timeoutFor(timeouts: Config['addons']['timeoutsMs'], resource: s
  */
 export function isHealthFailure(err: unknown): boolean {
   if (!(err instanceof AddonError)) return true;
+  if (err instanceof AddonHttpStatusError) return err.status >= 500 || err.status === 429;
   switch (err.code) {
     case 'timeout':
     case 'network':
     case 'invalid-json':
       return true;
-    case 'http-status': {
-      const { status } = err as AddonHttpStatusError;
-      return status >= 500 || status === 429;
-    }
     default:
       return false;
   }
@@ -100,8 +97,8 @@ export function isHealthFailure(err: unknown): boolean {
 
 /** The `Retry-After` of a 429 or 503, which keeps the circuit open at least that long. */
 function retryAfterMs(err: unknown): number | undefined {
-  if (!(err instanceof AddonError) || err.code !== 'http-status') return undefined;
-  const { status, retryAfterMs: ms } = err as AddonHttpStatusError;
+  if (!(err instanceof AddonHttpStatusError)) return undefined;
+  const { status, retryAfterMs: ms } = err;
   return status === 429 || status === 503 ? ms : undefined;
 }
 
