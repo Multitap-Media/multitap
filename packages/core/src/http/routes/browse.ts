@@ -81,7 +81,7 @@ const catalogRoute = createRoute({
     'for several values, up to its `optionsLimit`. An undeclared extra, a value outside `options`, or a missing ' +
     'required extra is a 400. An addon that fails still gets a 200, with its status in `addon`. ' +
     'A first page of `search` that comes back empty is asked for once more with any `:` in the text read as a ' +
-    'space, since some providers find nothing with one.',
+    'space.',
   tags,
   security: BEARER_SECURITY,
   request: {
@@ -142,8 +142,8 @@ const searchRoute = createRoute({
     "in collection order, each with its addon's status: a failing addon is reported, never fatal. " +
     '`skip` pages every catalog that declares `skip` (the others only answer `skip=0`); for the next page ask ' +
     'again with `skip` plus the page length. `type`/`types` limit the content types searched. ' +
-    'A catalog whose first page comes back empty is asked once more with any `:` in the text read as a space, ' +
-    'since some providers find nothing with one; `query` stays the text as given.',
+    'A catalog whose first page comes back empty is asked once more with any `:` in the text read as a space; ' +
+    '`query` stays the text as given.',
   tags,
   security: BEARER_SECURITY,
   request: {

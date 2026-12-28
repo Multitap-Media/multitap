@@ -1,8 +1,8 @@
 import type { ResourcePathInput } from '@multitap/addon-protocol';
 
 /**
- * Characters that make some content providers find nothing, although the same
- * words without them do (okf:decision/search-retry-without-special-characters).
+ * Characters left out when a catalog search that found nothing is asked again
+ * (okf:decision/search-retry-without-special-characters).
  * Add a character here to have it left out too; nothing else changes.
  */
 export const SEARCH_RETRY_CHARACTERS: ReadonlySet<string> = new Set([':']);

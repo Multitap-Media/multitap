@@ -1,4 +1,5 @@
 ## 2026-12-28
+* **Update**: Updated concept `decision/search-retry-without-special-characters.md` (evidence from live addons: Easynews+ fails on a `:` in the query it builds itself, and its search catalog is never empty, so the retry helps no addon checked so far; still a draft, with the recommendation to leave the retry out), with its `decision/index.md` entry, and `concept/addon-aggregation.md`.
 * **Creation**: Documented concept `decision/search-retry-without-special-characters.md` (an empty catalog search is asked once more without `:`; why stream requests can't be, with the options for them as a proposal; to be confirmed by the maintainer), with its `decision/index.md` and `project-map.md` entries.
 * **Update**: Updated concepts `concept/addon-aggregation.md` (the retry of an empty search), with its `concept/index.md` entry, and `architecture/core-subtitles-and-player-state.md` (the same, in the search fan-out).
 

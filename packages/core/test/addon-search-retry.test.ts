@@ -1,6 +1,6 @@
 // The search retry (okf:decision/search-retry-without-special-characters): a
-// catalog search that finds nothing is asked once more without the characters
-// some providers choke on, and nothing else ever is.
+// catalog search that finds nothing is asked once more without special
+// characters, and nothing else ever is.
 import {
   AddonAbortedError,
   AddonHttpStatusError,

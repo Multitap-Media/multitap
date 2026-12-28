@@ -61,7 +61,8 @@ Source of truth for addon aggregation
   page only, never after an error, and within the one timeout. The retry has
   its own cache entry and circuit verdict. Ids are never altered, so stream,
   meta and subtitle requests are never repeated
-  ([[decision/search-retry-without-special-characters]]).
+  ([[decision/search-retry-without-special-characters]], a draft: no addon
+  checked so far needs it).
 - **Caches follow the manifest:** a refresh that brings an unchanged manifest
   (compared as canonical JSON, keys sorted) only moves `fetchedAt`. A changed
   manifest, a disable or a removal forgets the addon's cached responses, its
