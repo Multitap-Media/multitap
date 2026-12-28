@@ -73,4 +73,4 @@ Source of truth for addon aggregation
 - **Subtitles:** addon subtitles are aggregated like streams. Core converts
   SRT/ASS to WebVTT (small JS converter) and serves them from `/v1/subtitles/…`.
 
-Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]], [addon response budget](../architecture/addon-response-budget.md) (the work budget every addon response is parsed within).
+Related: [[concept/source-ranking]], [[decision/auto-select-and-fallback]], [[decision/no-retry-without-special-characters]], [[architecture/core-events-sse]], [[architecture/normalized-addon-types]], [[architecture/core-subtitles-and-player-state]], [addon response budget](../architecture/addon-response-budget.md) (the work budget every addon response is parsed within).

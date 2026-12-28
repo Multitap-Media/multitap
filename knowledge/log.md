@@ -1,3 +1,6 @@
+## 2026-12-28
+* **Creation**: Documented concept `decision/no-retry-without-special-characters.md` (maintainer decision: an empty addon answer is not asked again with special characters stripped; the evidence from live addons, the options considered, and the search retry that was built and removed), with its `decision/index.md` and `project-map.md` entries and a link from `concept/addon-aggregation.md`.
+
 ## 2026-12-19
 * **Update**: Multitap 0.2.4 released (string length limits count characters; additive, so a patch). Updated `process/core-release.md` (the `v0.2.4` tag).
 * **Update**: String length limits count characters (code points) in validation, as the OpenAPI document's `minLength` and `maxLength` do: `text({ min, max, trim })` in `packages/api` replaces zod's `.min()`/`.max()` (UTF-16 code units) on every limited string in `packages/api` and the routes. The document is unchanged. Updated `architecture/core-api-testing.md`.
