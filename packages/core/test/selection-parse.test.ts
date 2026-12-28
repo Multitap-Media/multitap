@@ -156,6 +156,9 @@ describe('extractors', () => {
     ['[TB⚡] Comet', true],
     ['⚡ MediaFusion', true],
     ['[RD download] Torrentio\n1080p', false],
+    ['[RD⬇️] Comet 1080p', false],
+    ['[TB\u2B07] Comet 720p', false],
+    ['⬇️ 12 MB/s Some Addon', undefined],
     ['Torrentio\n1080p', undefined],
     [undefined, undefined],
   ])('debrid tag %j → %j', (label, cached) => {

@@ -58,7 +58,7 @@ other app. It's the API contract that matters.
   `playable`/`unplayableReason`, `playableWhen` and a score. Ranking weights are
   settings (`/v1/admin/ranking`). `explain=true` adds each candidate's score breakdown:
   the rules that moved it (points sum exactly to `score`), the weights used and the
-  playability reason. Uncached debrid sources (`[RD download]`, `⏳`) rank below
+  playability reason. Uncached debrid sources (`[RD download]`, `[RD⬇️]`, `⏳`) rank below
   cached ones. Items and sources that look like account actions (a debrid
   watchlist's "delete all files" entry) are flagged `destructive` and never
   auto-selected (see [Ranking settings](#ranking-settings)).
@@ -300,7 +300,8 @@ same key, item, source, delivery and quality return the open session with
 The answer comes at once (`201`) with `status: "resolving"`; the engine work
 (torrent metadata, probe, first segments) runs in the background. Follow it on
 the event stream, or poll `GET /v1/sessions/$SID` until `status` is `ready` or
-`failed` (`failureReason` says why).
+`failed` (`failureReason` says why). A source far shorter than the item, such as a
+debrid addon's "not cached yet" video, fails as `too-short`; auto-select tries the next.
 
 ```bash
 curl -N "localhost:8080/v1/events?session=$SID" -H "Authorization: Bearer $KEY"
@@ -588,7 +589,7 @@ these; higher is better, penalties are subtracted.
 | | `titleMismatchPenalty` | 20000 | A different title |
 | `binge` | `matchBonus` | 5000 | The candidate's `bingeGroup` is the request's `preferBingeGroup` (auto-next) |
 | `lastSource` | `matchBonus` | 4000 | The source the request's profile last played for this video (`lastUsed`) |
-| `debrid` | `uncachedPenalty` | 2000 | A debrid link the addon marks as not cached (`[RD download]`, an hourglass `⏳`): ranks below healthy cached and torrent sources, still playable |
+| `debrid` | `uncachedPenalty` | 2000 | A debrid link the addon marks as not cached (`[RD download]`, `[RD⬇️]`, an hourglass `⏳`): ranks below healthy cached and torrent sources, still playable |
 | `safety` | `titlePatterns` | `delete all`, `remove all`, `clear all`, `wipe`, `purge all`, `format` | Plain phrases (whole words, any case) in an item's name or a source's name or description that flag it `destructive` |
 | | `idPrefixes` | none | Item ids starting with one of these are flagged `destructive`, with all their sources |
 

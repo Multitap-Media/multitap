@@ -3,7 +3,7 @@ type: Component
 title: "Preparing a stream for playback: steps, unplayable reasons and the resolution matrix"
 description: "The five prepare steps (engine session id, resolve mediaURL, probe, create the session, warm the start), the probe-caching hazard, the table of unplayable reasons with retryability, and the matrix mapping a raw Stream to a mediaURL."
 tags: [core, engine, prepare, component]
-generated: { by: "agent/claude-opus-5.5", at: "2026-11-04T02:45:00Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2026-12-28T22:24:25Z" }
 code_refs:
   - "packages/core/src/engines/"
 status: stable
@@ -61,8 +61,9 @@ Source of truth for preparing a stream for playback  Interface and overview: [[a
 **Probe caching hazard.** The engine caches a successful probe per URL. If the
 host answers the first request with something else (a debrid or addon
 placeholder; seen once, 2026-10-06, [[process/risk-register]] R33), the wrong duration, height and
-tracks stick, and a retry of the same source reuses them. Core doesn't compare
-the probe with the meta's runtime yet.
+tracks stick for its 10 minutes, and a retry of the same source reuses them.
+Core refuses a probe far shorter than the item (`too-short`, [[decision/placeholder-videos-rejected]]),
+so a placeholder no longer plays, but it can't tell the engine to probe again.
 
 **Unplayable reasons** (as built; `failureReason` on a picked-source session,
 [[decision/auto-select-and-fallback]] for auto-select). "Retryable" means a later attempt may succeed; auto-select
@@ -75,6 +76,7 @@ retries only torrents.
 | `live` | Zero duration on an HLS source where it can't be proxied: the request asked for `delivery: 'transcode'` or `mode: 'full'`, or the engine has no HLS proxy. Otherwise it plays live ([[architecture/media-gateway]]) | no |
 | `needs-prepare` | The probed height is above `liveMaxHeight` in mode `play` | no |
 | `probe-failed` | The probe failed, or found zero duration for VOD | torrents only (peers may still arrive) |
+| `too-short` | The probed duration is below the request's `minDurationSec`: an addon's status video, not the item ([[decision/placeholder-videos-rejected]]) | no |
 | `torrent-failed` | No metadata within `STREMIO_CREATE_METADATA_TIMEOUT` (`504`, retryable), or no usable file index (not retryable) | see left |
 | `engine-offline` | The engine is unknown, or a health check finds it down: its last check failed and the check on demand before refusing it fails too, or a request got no answer (refused, timed out, reset, no connection within `ENGINE_CONNECT_TIMEOUT_MS`) and the fresh check after it fails (checks on demand, [[architecture/engine-transport-and-health]]) | yes (not for an unknown engine), but auto-select stops |
 | `engine-error` | The engine answered with an unexpected status, or a request got no answer while the fresh check finds the engine answering (this source failed, not the engine; the `stream unplayable` line has `transportError`) | yes, except a `4xx` on the master |

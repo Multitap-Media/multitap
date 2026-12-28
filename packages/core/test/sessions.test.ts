@@ -28,6 +28,7 @@ import {
   torrentStream,
   type Rig,
 } from './session-setup.ts';
+import { PROBE_FIXTURES } from './fakes/engine.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -383,6 +384,34 @@ describe('auto-select (okf:decision/auto-select-and-fallback)', () => {
       .map((e) => e.data.chosen)
       .filter((c) => c !== undefined);
     expect(new Set(chosen)).toEqual(new Set([first?.key, second?.key]));
+  });
+
+  it("falls back past an addon's status video; a picked one fails as too-short", async () => {
+    const r = await rig();
+    const status = httpStream('not-cached-yet');
+    r.fake.setProbe((status as { url: string }).url, {
+      ...PROBE_FIXTURES['sdr-1080p'],
+      duration: 8,
+    });
+    const good = httpStream('good');
+    r.fake.setProbe((good as { url: string }).url, 'episode');
+    const listed = r.auto(status, good);
+    for (const { key } of listed) {
+      const stored = r.streams.get(key);
+      if (stored === undefined) throw new Error('not listed');
+      r.streams.put(key, { ...stored, minDurationSec: 300 });
+    }
+    const [first, second] = listed;
+    const { session } = await r.service.create({ item: MOVIE, source: { auto: true } });
+    await r.settle();
+    expect(await r.service.get(session.id)).toMatchObject({ status: 'ready', chosen: second?.key });
+
+    const picked = await r.service.create({ item: MOVIE, source: { key: first?.key ?? '' } });
+    await r.settle();
+    expect(await r.service.get(picked.session.id)).toMatchObject({
+      status: 'failed',
+      failureReason: 'too-short',
+    });
   });
 
   it('falls back past an all-zero info hash, which never reaches the engine', async () => {

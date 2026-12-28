@@ -319,10 +319,12 @@ info findings stay in each area's progress concept.
 - [ ] **A bad probe cached by the engine** · M · `multitap`, `engine` — with one
   debrid HTTP source the engine recorded 720p, 120 s and one audio track for a
   1080p, 634 s file with two; the playlist ended at 2:00, the height cap and a
-  track were lost, and retries reuse the cached probe. Cause unconfirmed.
-  Gather evidence (probe twice, compare, inspect the cached entry), then: Multitap
-  rejects or re-probes when the probe's duration disagrees badly with the
-  meta's runtime; and/or an engine option to bypass or expire the probe cache.
+  track were lost, and retries reuse the cached probe (10 minutes). Cause
+  unconfirmed; an addon's status video fits. Multitap now refuses a source far
+  shorter than its item (okf:decision/placeholder-videos-rejected). Left: a link
+  that starts to work is still refused until the entry expires, which needs an
+  engine option to bypass or expire the probe cache; gather evidence first
+  (probe twice, compare, inspect the cached entry).
   _Source: phase 2 (Real-addon findings); okf:process/risk-register R33, okf:process/upstream-engine-asks._
 - [ ] **Anime ids that no stream addon accepts** · M · `multitap` — a meta addon
   using `kitsu:` episode ids gets an empty source list from stream addons that

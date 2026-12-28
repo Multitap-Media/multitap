@@ -846,6 +846,13 @@ export class ServerGoEngineModule implements EngineModule {
       }
       return failed(fail('probe-failed', plan.kind === 'torrent'));
     }
+    if (request.minDurationSec !== undefined && probe.durationSec < request.minDurationSec) {
+      log.info(
+        { durationSec: probe.durationSec, minDurationSec: request.minDurationSec },
+        'source is too short for its item: probably a status video of its addon',
+      );
+      return failed(fail('too-short', false));
+    }
     const info = mediaInfo(probe);
     if (full) {
       if (info.height !== undefined && info.height > engine.capabilities.preparedMaxHeight) {

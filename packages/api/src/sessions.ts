@@ -250,7 +250,7 @@ export const PlaybackSessionSchema = z
     status: z.enum(PLAYBACK_SESSION_STATUSES),
     failureReason: z.string().optional().meta({
       description:
-        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap; try again shortly), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
+        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap; try again shortly), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
       example: 'needs-prepare',
     }),
     progress: EngineStatusSchema.optional(),

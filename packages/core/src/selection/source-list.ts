@@ -29,6 +29,7 @@ import {
 import type { Logger } from '../log.ts';
 import { toCandidates, type CandidateWithStream } from './candidates.ts';
 import { splitVideoId, type ItemInfo, type ItemMetaLookup } from './item-meta.ts';
+import { minDurationSec } from './min-duration.ts';
 import { annotate, type RankEngine } from './rank.ts';
 import { itemFlagReasons, type FlagReason } from './safety.ts';
 import type { StreamStore } from './stream-store.ts';
@@ -241,6 +242,11 @@ export async function startSourceList(
           type,
           videoId,
           stream: made.stream,
+          minDurationSec: minDurationSec({
+            stream: made.stream,
+            runtimeSec: item?.runtimeSec,
+            ranked,
+          }),
           requiresEngine: made.candidate.requiresEngine,
           ...(c.flags === undefined ? {} : { flags: c.flags }),
         });

@@ -27,6 +27,18 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Fixed
+
+- **Addons' status videos no longer play as the film.** A debrid addon answers
+  a link it can't serve with a short video ("not cached yet"), which became a
+  `ready` session. A film or episode source shorter than 25% of the item's
+  runtime (at most 5 minutes; 150 s for a link when the runtime is unknown) now
+  fails with the new `failureReason` `too-short`, and auto-select tries the
+  next one (okf:decision/placeholder-videos-rejected).
+- **Comet's uncached links rank as uncached.** `[RD⬇️]` in a stream's name sets
+  `parsed.cached: false`, so `debrid.uncachedPenalty` applies; those links used
+  to rank as plain HTTP sources, above playable ones.
+
 ## 0.2.4 (2026-12-19)
 
 ### Fixed

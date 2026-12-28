@@ -52,7 +52,10 @@ afterEach(async () => {
 
 /** A session rig whose own service knows profiles and ranks the real torrentio-rd list. */
 async function setup(options: { env?: Record<string, string>; addon?: boolean } = {}) {
-  const r = await sessionRig(options.env === undefined ? {} : { env: options.env });
+  const r = await sessionRig({
+    fake: { defaultProbe: 'episode' },
+    ...(options.env === undefined ? {} : { env: options.env }),
+  });
   rigs.push(r);
   if (options.addon !== false) {
     const addon = await startFakeAddon({ fixture: 'torrentio-rd' });

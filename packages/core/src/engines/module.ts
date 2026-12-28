@@ -45,6 +45,11 @@ export interface PrepareRequest {
    * unplayable (`live`), as it is in mode `full`.
    */
   allowLive?: boolean;
+  /**
+   * The shortest duration in seconds that passes for the item; a VOD source the
+   * probe finds shorter is unplayable (`too-short`). Absent: any length.
+   */
+  minDurationSec?: number | undefined;
   /** Reports `status` changes while preparing, for `session.status` events. */
   onStatus?: (status: EngineStatus) => void;
   signal?: AbortSignal;
@@ -59,6 +64,8 @@ export interface PrepareRequest {
  *   transcode or a preparation, or the engine has no HLS proxy
  * - `needs-prepare`: the probe found a height above `liveMaxHeight` in mode `play`
  * - `probe-failed`: the probe failed, or found zero duration for VOD
+ * - `too-short`: the probe found less than the request's `minDurationSec`: an
+ *   addon's status video, not the item (okf:decision/placeholder-videos-rejected)
  * - `torrent-failed`: create timed out or found no file
  * - `engine-offline`: the engine didn't answer
  * - `engine-error`: the engine answered with an unexpected status
@@ -73,6 +80,7 @@ export const UNPLAYABLE_ENGINE_REASONS = [
   'live',
   'needs-prepare',
   'probe-failed',
+  'too-short',
   'torrent-failed',
   'engine-offline',
   'engine-error',

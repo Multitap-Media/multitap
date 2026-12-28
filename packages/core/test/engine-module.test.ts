@@ -21,7 +21,7 @@ import { EngineRegistry } from '../src/engines/registry.ts';
 import { EngineTransportError, type EngineTransport } from '../src/engines/transport.ts';
 import { loadConfig, type LogLevel } from '../src/config.ts';
 import { sequentialIds } from '../src/lib/ids.ts';
-import { FakeEngine, type FakeEngineOptions } from './fakes/engine.ts';
+import { FakeEngine, PROBE_FIXTURES, type FakeEngineOptions } from './fakes/engine.ts';
 import { manualClock, memoryLogger, migratedMemoryDb } from './helpers.ts';
 
 const IH = '0123456789abcdef0123456789abcdef01234567';
@@ -432,6 +432,21 @@ describe('probe rules', () => {
     const { fake, prepare } = await setup();
     fake.setProbe(MOVIE, { duration: 0, formatName: 'matroska,webm', streams: [] });
     expect(await prepare({ url: MOVIE })).toMatchObject({ ok: false, reason: 'probe-failed' });
+  });
+
+  it('shorter than minDurationSec → too-short, before any engine session', async () => {
+    const { fake, prepare, log } = await setup();
+    fake.setProbe(MOVIE, { ...PROBE_FIXTURES['sdr-1080p'], duration: 8 });
+    expect(await prepare({ url: MOVIE }, { minDurationSec: 300 })).toEqual({
+      ok: false,
+      reason: 'too-short',
+      retryable: false,
+    });
+    expect(fake.masterRequests).toEqual([]);
+    expect(log.text()).not.toContain(MOVIE);
+    // As long as asked passes, and without a minimum any length does.
+    expect(await prepare({ url: MOVIE }, { minDurationSec: 8 })).toMatchObject({ ok: true });
+    expect(await prepare({ url: MOVIE }, { sessionKey: 'ps_two' })).toMatchObject({ ok: true });
   });
 
   it('a real height above liveMaxHeight → needs-prepare', async () => {

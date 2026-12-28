@@ -1203,6 +1203,7 @@ export class SessionService {
       stream,
       mode: record.mode,
       allowLive: job.allowLive,
+      minDurationSec: this.#o.streams.get(key)?.minDurationSec,
       ...(record.requestedQuality === null ? {} : { quality: record.requestedQuality }),
       signal,
       onStatus: (status) => {
