@@ -83,14 +83,16 @@ export function releaseLines(text: string | undefined): string[] {
 
 /**
  * Debrid cache tags in the stream's label: `[RD+]`, `[AD+]`, `[TB⚡]`, a bare
- * `⚡` mean cached (instant); `[RD download]` and an hourglass (`⏳`, `⌛`:
- * MediaFusion's uncached marker) mean the debrid service still has to fetch
- * it. Torrentio started the convention; many addons copy it. Anything else
+ * `⚡` mean cached (instant); `[RD download]`, `[RD⬇️]` (Comet) and an
+ * hourglass (`⏳`, `⌛`: MediaFusion's uncached marker) mean the debrid service
+ * still has to fetch it. Torrentio started the convention; many addons copy it. Anything else
  * stays unknown.
  */
 export function debridCached(label: string | undefined): boolean | undefined {
   if (label === undefined) return undefined;
   if (/\[[A-Za-z]{2,4}\s+download\]/i.test(label)) return false;
+  // The arrow with or without its emoji variation selector.
+  if (/\[[A-Za-z]{2,4}\u2B07\uFE0F?\]/u.test(label)) return false;
   if (/[⏳⌛]/u.test(label)) return false;
   if (/\[[A-Za-z]{2,4}(?:\+|⚡)\]|⚡/u.test(label)) return true;
   return undefined;

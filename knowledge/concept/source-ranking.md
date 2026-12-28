@@ -3,7 +3,7 @@ type: Component
 title: "Source list, ranking and playability rules"
 description: "How core annotates each addon candidate for the target engine: the standard source list, explain breakdowns, the playability rules and the numbered scoring rules (tiers, HDR, decode cost, container, size, mismatches, resolution)."
 tags: [core, ranking, addons, selection, component]
-generated: { by: "agent/claude-sonnet-5.5", at: "2026-10-17T02:10:23Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2026-12-28T22:24:25Z" }
 code_refs:
   - "packages/core/src/selection/"
 status: stable
@@ -48,13 +48,14 @@ and the request's `highRes` policy:
      higher; the engine limit still wins.
 2. Debrid-cached > HTTP > healthy torrent (seeders) > weak torrent. A debrid
    link the addon marks as **not cached** (`parsed.cached: false`: Torrentio's
-   `[RD download]`, an hourglass `⏳` in the label as MediaFusion uses) is tiered
+   `[RD download]`, Comet's `[RD⬇️]`, an hourglass `⏳` in the label as
+   MediaFusion uses) is tiered
    as HTTP and loses `debrid.uncachedPenalty` (rule `uncached`, default
    `2000`): it plays only after the debrid service fetches it, so it ranks
    below healthy cached and torrent sources but isn't excluded, and auto-select
    still reaches it when nothing better plays. Markers core doesn't know leave
    `cached` unset (found in the 2026-10-06 MediaFusion test, where uncached
-   sources ranked as plain HTTP).
+   sources ranked as plain HTTP; again on 2026-12-28 with Comet's arrow).
 3. **SDR preferred.** HDR10/HDR10+/HLG are penalized heavily on an engine whose
    `tonemap` is false, because they'd look washed out. With tone mapping on (the
    reference engine runs #27), the penalty only reflects its CPU cost: small for

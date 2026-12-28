@@ -20,6 +20,8 @@ export interface StoredStream {
   type: string;
   videoId: string;
   stream: Stream;
+  /** The shortest duration (s) that passes for the item (okf:decision/placeholder-videos-rejected); absent accepts any. */
+  minDurationSec?: number | undefined;
   /** The candidate's engine affinity (`SourceCandidate.requiresEngine`), which wins at session create (okf:decision/auto-select-and-fallback). */
   requiresEngine?: string | undefined;
   /** The candidate's safety flags (`SourceCandidate.flags`), when it was listed flagged. */

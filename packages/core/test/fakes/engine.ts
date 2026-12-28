@@ -58,6 +58,7 @@ export const FAKE_SEGMENT_SECONDS = 4;
 
 export type ProbeFixtureName =
   | 'sdr-1080p'
+  | 'episode'
   | 'hdr-4k'
   | 'zero-duration'
   | 'failing'
@@ -119,6 +120,15 @@ export interface FakeProbe {
 export const PROBE_FIXTURES: Record<ProbeFixtureName, FakeProbe> = {
   'sdr-1080p': {
     duration: 120,
+    formatName: 'matroska,webm',
+    streams: [
+      { index: 0, track: 'video', codec: 'h264', width: 1920, height: 1080, default: true },
+      { index: 1, track: 'audio', codec: 'aac', lang: 'eng', default: true },
+    ],
+  },
+  // As long as an episode, for sessions on a real source list: a shorter one is `too-short`.
+  episode: {
+    duration: 2700,
     formatName: 'matroska,webm',
     streams: [
       { index: 0, track: 'video', codec: 'h264', width: 1920, height: 1080, default: true },

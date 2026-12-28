@@ -41,7 +41,10 @@ afterEach(async () => {
 });
 
 async function rig(env?: Record<string, string>) {
-  const r = await sessionRig(env === undefined ? {} : { env });
+  const r = await sessionRig({
+    fake: { defaultProbe: 'episode' },
+    ...(env === undefined ? {} : { env }),
+  });
   rigs.push(r);
   return r;
 }

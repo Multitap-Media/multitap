@@ -248,7 +248,11 @@ async function main(): Promise<number> {
     },
   ];
   for (const options of addonOptions) fakes.push(await startFakeAddon(options));
-  engine = new FakeEngine({ torrents: fixtureTorrents() });
+  engine = new FakeEngine({
+    // Longer than the shortest accepted source for its item (`too-short`).
+    defaultProbe: 'episode',
+    torrents: fixtureTorrents(),
+  });
   const engineAddress = await engine.listen();
 
   const logFd = openSync(multitapLog, 'a');

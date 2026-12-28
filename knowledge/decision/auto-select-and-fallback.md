@@ -3,7 +3,7 @@ type: Decision
 title: "Client picks by default; auto-select falls back through candidates"
 description: "Starting playback: a picked source has no fallback and fails visibly; auto-select ranks, prepares the first candidate and tries the next on failure, with attempt and time limits, one torrent retry, failure reasons, and binge and last-source bonuses."
 tags: [core, auto-select, playback, decision]
-generated: { by: "agent/claude-opus-5.5", at: "2026-11-04T02:45:00Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2026-12-28T22:24:25Z" }
 code_refs:
   - "packages/core/src/selection/"
   - "packages/core/src/sessions/"
@@ -96,5 +96,8 @@ engine module's business.
   makes an unplayable candidate playable, and a source the addons no longer
   offer just doesn't match. `profileId` is part of an auto-select session's
   identity. A picked source's session for a profile records it the same way.
+
+- **Status videos don't count as playable:** a source far shorter than the item
+  fails as `too-short` and auto-select tries the next ([[decision/placeholder-videos-rejected]]).
 
 Related: [[concept/source-ranking]], [[concept/ranking-settings]], [[decision/destructive-items-flagged]], [[architecture/engine-prepare-stream]], [[architecture/playback-session]], [[architecture/last-source-per-item]].
