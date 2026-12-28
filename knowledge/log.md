@@ -1,4 +1,5 @@
 ## 2026-12-28
+* **Update**: Renovate opened its first pull requests. `renovate.json` holds TypeScript below 6.1, leaves `engines` alone and keeps the Dockerfile's pnpm in step; the code is ready for the first grouped update and for hono 5. Updated `architecture/toolchain.md`.
 * **Creation**: Documented concept `decision/no-retry-without-special-characters.md` (maintainer decision: an empty addon answer is not asked again with special characters stripped; the evidence from live addons, the options considered, and the search retry that was built and removed), with its `decision/index.md` and `project-map.md` entries and a link from `concept/addon-aggregation.md`.
 
 ## 2026-12-19

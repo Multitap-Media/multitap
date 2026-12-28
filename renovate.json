@@ -59,10 +59,29 @@
       "groupName": "openapi client (major)"
     },
     {
-      "description": "Node's major follows .nvmrc and the node:26-alpine image; bump it by hand",
+      "description": "Node's major follows .nvmrc and the node image; bump it by hand",
       "matchPackageNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "engines names the oldest Node that works, not the one in use",
+      "matchDepTypes": ["engines"],
+      "enabled": false
+    },
+    {
+      "description": "typescript-eslint supports TypeScript below 6.1 only; lift this once it supports 7",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6.1"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "The pnpm that the image installs, in step with package.json#packageManager",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": ["npm install -g (?<depName>pnpm)@(?<currentValue>[0-9.]+)"],
+      "datasourceTemplate": "npm"
     }
   ]
 }
