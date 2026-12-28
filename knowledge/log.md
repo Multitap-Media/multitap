@@ -1,3 +1,7 @@
+## 2026-12-28
+* **Creation**: Documented concept `decision/search-retry-without-special-characters.md` (an empty catalog search is asked once more without `:`; why stream requests can't be, with the options for them as a proposal; to be confirmed by the maintainer), with its `decision/index.md` and `project-map.md` entries.
+* **Update**: Updated concepts `concept/addon-aggregation.md` (the retry of an empty search), with its `concept/index.md` entry, and `architecture/core-subtitles-and-player-state.md` (the same, in the search fan-out).
+
 ## 2026-12-19
 * **Update**: Multitap 0.2.4 released (string length limits count characters; additive, so a patch). Updated `process/core-release.md` (the `v0.2.4` tag).
 * **Update**: String length limits count characters (code points) in validation, as the OpenAPI document's `minLength` and `maxLength` do: `text({ min, max, trim })` in `packages/api` replaces zod's `.min()`/`.max()` (UTF-16 code units) on every limited string in `packages/api` and the routes. The document is unchanged. Updated `architecture/core-api-testing.md`.

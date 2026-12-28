@@ -73,7 +73,8 @@ Source of truth for core's subtitle, player-state and search behaviour (migrated
   (`SEARCH_ADDON_CONCURRENCY`), so one manifest can't fan a search out
   without bound; results are
   grouped per catalog with each addon's status, and `skip` pages the catalogs
-  that declare it. Addons that use `videoHash`, `videoSize` and `filename` to
+  that declare it. A catalog that finds nothing is asked once more without
+  special characters ([[decision/search-retry-without-special-characters]]). Addons that use `videoHash`, `videoSize` and `filename` to
   match subtitles (OpenSubtitles) get them: `/v1/subtitles/…` takes them as
   optional query parameters, and `/v1/sessions/{id}/subtitles` finds them
   itself, from the playing stream's `behaviorHints` or else the engine's

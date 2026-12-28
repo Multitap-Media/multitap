@@ -27,6 +27,17 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Added
+
+- **An empty search is asked once more without special characters.** Some
+  content providers find nothing when the text has a `:`. When a catalog
+  answers a search (`GET /v1/search`, or `search` on
+  `GET /v1/catalog/{addonId}/{type}/{id}`) with no items, Multitap asks it
+  once more with each `:` read as a space. Only the first page is retried,
+  never an error, and both requests fit in the one catalog timeout. Source
+  lists are unchanged: a stream request carries an id, not a title
+  (okf:decision/search-retry-without-special-characters).
+
 ## 0.2.4 (2026-12-19)
 
 ### Fixed

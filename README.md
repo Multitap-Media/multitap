@@ -48,7 +48,8 @@ other app. It's the API contract that matters.
   URLs are secrets: they're stored in Multitap's database and never returned or logged.
 - Catalogs, catalog pages (with the extras each catalog declares), one search across
   every search-capable catalog (`GET /v1/search`, grouped per catalog, a failing addon
-  reported rather than fatal), meta, subtitles (converted to WebVTT). Subtitle requests
+  reported rather than fatal; one that finds nothing for a text with a `:` is asked once
+  more without it), meta, subtitles (converted to WebVTT). Subtitle requests
   carry `videoHash`/`videoSize`/`filename` when known: as query parameters on
   `/v1/subtitles/…`, and found automatically for a session (the stream's hints, else
   the engine's `/opensubHash`).

@@ -19,6 +19,7 @@ import {
   type CircuitState,
 } from './circuit-breaker.ts';
 import { ResponseCache } from './response-cache.ts';
+import { plainSearchPath } from './search-text.ts';
 
 /** What the client needs to know about an addon. */
 export interface ClientAddon {
@@ -117,6 +118,26 @@ function withoutIssues(data: ParsedResourceResponse): ParsedResourceResponse {
   return { ...data, dropped: data.dropped.map(({ index }) => ({ index, issues: NO_ISSUES })) };
 }
 
+/** How many items a catalog answer has, invalid ones included; `undefined` for any other result. */
+function catalogItems(result: AddonCallResult): { valid: number; sent: number } | undefined {
+  if (result.status !== 'ok' || result.data.response.type !== 'metas') return undefined;
+  const valid = result.data.response.metas.length;
+  return { valid, sent: valid + result.data.dropped.length };
+}
+
+/** What `promise` resolves to, or `undefined` once `ms` have passed. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, ms, undefined);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The client wrapper (okf:architecture/core-modules `addons/client`): every addon request goes through
  * here for its timeout, the addon's circuit breaker, and the response cache.
@@ -166,25 +187,65 @@ export class AddonClients {
     }
   }
 
-  /** Resolves once background revalidations have finished (tests). */
+  /** Resolves once background revalidations and search retries have finished (tests). */
   async idle(): Promise<void> {
     while (this.#background.size > 0) await Promise.allSettled([...this.#background]);
   }
 
-  /** Requests a resource from one addon. */
+  /**
+   * Requests a resource from one addon. A catalog search that finds nothing is
+   * asked once more without the special characters in its text
+   * (okf:decision/search-retry-without-special-characters).
+   */
   async request(
     addon: ClientAddon,
     path: ResourcePathInput,
     signal?: AbortSignal,
+  ): Promise<AddonCallResult> {
+    const plainPath = plainSearchPath(path);
+    if (plainPath === undefined) return this.#ask(addon, path, signal);
+
+    const breaker = this.#breaker(addon.id);
+    const startedAt = performance.now();
+    const asked = await this.#ask(addon, path, signal);
+    if (catalogItems(asked)?.sent !== 0 || signal?.aborted === true) return asked;
+    // forget() ran meanwhile: `addon` may be out of date, so it isn't asked again.
+    if (this.#breakers.get(addon.id) !== breaker) return asked;
+    // Both requests share one timeout as far as the caller can tell.
+    const leftMs = timeoutFor(this.#timeouts, path.resource) - (performance.now() - startedAt);
+    if (leftMs <= 0) return asked;
+
+    // An ordinary request: its own cache entry, in-flight sharing and circuit
+    // verdict. One that outlasts the caller's wait still finishes, so its
+    // timeout is the addon's full one and its answer can be cached.
+    const retry = this.#ask(addon, plainPath, signal);
+    this.#inBackground(retry);
+    const retried = await within(retry, leftMs);
+    const found = retried !== undefined && (catalogItems(retried)?.valid ?? 0) > 0;
+    this.#logger.info(
+      { addonId: addon.id, host: addon.host, resource: path.resource, found },
+      'addon search found nothing; asked again without special characters',
+    );
+    return found ? retried : asked;
+  }
+
+  #inBackground(work: Promise<unknown>): void {
+    this.#background.add(work);
+    void work.finally(() => this.#background.delete(work));
+  }
+
+  /** One request, answered from the cache when it can be. */
+  async #ask(
+    addon: ClientAddon,
+    path: ResourcePathInput,
+    signal: AbortSignal | undefined,
   ): Promise<AddonCallResult> {
     const key = `${addon.id}\u0000${encodeResourcePath(path)}`;
     const cached = this.#cache.get(key);
     if (cached?.use === 'fresh') return { status: 'ok', data: cached.value, cache: 'fresh' };
     if (cached?.use === 'revalidate') {
       if (!this.#inFlight.has(key)) {
-        const refresh = this.#shared(key, addon, path, undefined);
-        this.#background.add(refresh);
-        void refresh.finally(() => this.#background.delete(refresh));
+        this.#inBackground(this.#shared(key, addon, path, undefined));
       }
       return { status: 'ok', data: cached.value, cache: 'stale' };
     }
