@@ -442,13 +442,15 @@ info findings stay in each area's progress concept.
 
 ### Optional module
 
-- [ ] **Segments: skip intro/outro data** · M–L · `multitap` — an optional,
-  off-by-default module (`MULTITAP_SEGMENTS_PROVIDERS`) behind
-  `GET /v1/segments/{type}/{id}`, with a provider interface: IntroDB first
-  (check its terms and episode addressing), then AniSkip and the source's
-  chapters. Off the playback path; a failing provider never delays a session.
-  The skip button itself is the client's. _Source: okf:architecture/segments-module, okf:process/build-plan,
-  R31; gap §4._
+- [ ] **Timeline: timed data, skip segments first** · M–L · `multitap` — an
+  optional, off-by-default module (`MULTITAP_TIMELINE_PROVIDERS`) behind
+  `GET /v1/timeline/{type}/{id}`, with a provider interface: skip segments from
+  IntroDB first, then AniSkip and the source's chapters. The same route has room
+  for scenes, appearances, trivia and music, each when a provider is worth
+  having. Off the playback path; a failing provider never delays a session.
+  Skip buttons and pop-ups are the client's. _Source:
+  okf:architecture/timeline-module, okf:decision/timeline-over-segments,
+  okf:process/build-plan, R31; gap §4._
 
 ## Later
 

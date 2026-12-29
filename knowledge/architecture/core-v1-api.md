@@ -51,7 +51,7 @@ GET    /v1/sessions/:id/viewers                                  per-subject tel
 GET    /v1/sessions/:id/subtitles                                addon subtitle tracks, paths under the media token, with each track's offsetMs
 PUT    /v1/sessions/:id/subtitles/:fileId/offset  { offsetMs }   session-wide timing offset for a track (0 clears)
 DELETE /v1/sessions/:id/subtitles/:fileId/offset                 clear it
-GET    /v1/segments/:type/:id                                    [planned, okf:architecture/segments-module] skip segments for an item or episode (`id` like `videoId`), merged from the configured providers
+GET    /v1/timeline/:type/:id?kinds=                             [planned, okf:architecture/timeline-module] timed data for an item or episode (`id` like `videoId`): skip segments first, merged from the configured providers
 
 POST   /v1/profiles        { name }                              → Profile
 GET    /v1/profiles                                              Profile[]
