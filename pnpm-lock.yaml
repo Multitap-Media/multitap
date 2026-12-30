@@ -243,6 +243,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@aiostreams/release-parser':
+        specifier: 1.0.1
+        version: 1.0.1
       '@hono/node-server':
         specifier: 2.2.0
         version: 2.2.0(hono@5.0.6)
@@ -261,9 +264,6 @@ importers:
       '@types/better-sqlite3':
         specifier: 9.6.0
         version: 9.6.0
-      '@viren070/parse-torrent-title':
-        specifier: 0.9.2
-        version: 0.9.2
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0
@@ -297,6 +297,9 @@ importers:
         version: 13.2.0
 
 packages:
+
+  '@aiostreams/release-parser@1.0.1':
+    resolution: {integrity: sha512-gWkU+TOtOCHa28lR7pYUtEpi5XLAVzedfotrehdLjaAUnYFwRewG10DwdPWjAmY1Xn5i2+VNXxa5C/eWZhhREQ==}
 
   '@asteasolutions/zod-to-openapi@9.3.0':
     resolution: {integrity: sha512-QjzeCHSiA2BXFtm/bO0260E+Pq/TaeyAm/fHBcE+tmrvRDjTjcGx5mWr62AJk/LMmfVKA9IahjzDTplRpUWZFA==}
@@ -628,10 +631,6 @@ packages:
   '@typescript-eslint/visitor-keys@8.77.0':
     resolution: {integrity: sha512-e9PamQeZQ8a69fJwJ4jX18GIGFUgnax2uKBVWJlXznN7wJI8crevWDo3hKIDE5Yw9MAwlb7ICG/uV3DAq4EfsQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
-
-  '@viren070/parse-torrent-title@0.9.2':
-    resolution: {integrity: sha512-YSIFA2788yQ9lPcP73JySTKuvCugmhwS72198EAH8AZXIGWP6h0xcQe1vV3wPhcBqvEp1NPcfbRmCDdyzlvJew==}
-    deprecated: Renamed to @aiostreams/release-parser
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -1555,6 +1554,8 @@ packages:
 
 snapshots:
 
+  '@aiostreams/release-parser@1.0.1': {}
+
   '@asteasolutions/zod-to-openapi@9.3.0(zod@4.6.7)':
     dependencies:
       openapi3-ts: 4.6.3
@@ -1869,8 +1870,6 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.77.0
       eslint-visitor-keys: 5.0.1
-
-  '@viren070/parse-torrent-title@0.9.2': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.6(@types/node@26.6.12)(yaml@2.9.1))':
     dependencies:

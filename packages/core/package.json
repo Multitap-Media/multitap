@@ -31,13 +31,13 @@
     "openapi": "node --conditions=development src/openapi.ts ../../packages/api/openapi.json"
   },
   "dependencies": {
+    "@aiostreams/release-parser": "1.0.1",
     "@hono/node-server": "2.2.0",
     "@hono/zod-openapi": "1.7.0",
     "@multitap/addon-protocol": "workspace:*",
     "@multitap/api": "workspace:*",
     "@prometheus-io/client": "0.16.1",
     "@types/better-sqlite3": "9.6.0",
-    "@viren070/parse-torrent-title": "0.9.2",
     "better-sqlite3": "13.2.0",
     "hono": "5.0.6",
     "jose": "6.3.1",
