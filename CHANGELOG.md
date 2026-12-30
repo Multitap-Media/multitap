@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.2.5 (2026-12-30)
+
 ### Fixed
 
 - **Addons' status videos no longer play as the film.** A debrid addon answers
@@ -38,6 +40,17 @@ repository; their tags are not part of this repository's history.
 - **Comet's uncached links rank as uncached.** `[RD⬇️]` in a stream's name sets
   `parsed.cached: false`, so `debrid.uncachedPenalty` applies; those links used
   to rank as plain HTTP sources, above playable ones.
+
+### Changed
+
+- **Dependencies updated.** hono 5.0.6 (from 4.13.9) and `@hono/node-server`
+  2.2.0 (from 2.1.1) bring their security fixes; undici, better-sqlite3, Kysely,
+  jose and pino are current too. The image is built on Node 26.15.1.
+- `@multitap/api` and `@multitap/addon-protocol` use zod 4.6.7 (from 4.6.5). A
+  TypeScript client that combines their schemas with its own needs the same
+  zod version: the types of two copies don't mix.
+- Release names are parsed with `@aiostreams/release-parser`, the new name of
+  the deprecated `@viren070/parse-torrent-title`. The results are the same.
 
 ## 0.2.4 (2026-12-19)
 
