@@ -1,13 +1,13 @@
 /**
  * Release-name parsing (okf:concept/source-ranking): one release or file name → the
- * fields ranking needs. The heavy lifting is @viren070/parse-torrent-title (a
+ * fields ranking needs. The heavy lifting is @aiostreams/release-parser (a
  * TypeScript port of go-ptt / PTT); this module is the only place that
  * imports it, so replacing or vendoring it touches nothing else. Our own
  * rules run on top for what the library misses or gets wrong for us:
  * container extensions (it reads `.ts` as TeleSync), Dolby Vision profiles,
  * HLG, VC-1/MPEG-2, `W x H` resolutions and bit depth implied by HDR.
  */
-import { parseTorrentTitle } from '@viren070/parse-torrent-title';
+import { parseTorrentTitle } from '@aiostreams/release-parser';
 import type { HdrFormat, ReleaseSource, VideoCodec } from '@multitap/api';
 import { MULTI_LANGUAGE, normalizeLanguage } from './languages.ts';
 

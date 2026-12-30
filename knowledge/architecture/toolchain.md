@@ -3,7 +3,7 @@ type: Architecture
 title: Runtime and tooling choices
 description: "Node 26 and pnpm 12, the tool chosen for each area and why (Hono + zod-openapi, Vitest, Playwright, pino, Prometheus client, jose, better-sqlite3, Kysely, Renovate…), what is wrapped or written in-house, and what is deliberately not used."
 tags: [toolchain, node, pnpm, dependencies, architecture]
-generated: { by: "agent/claude-sonnet-5.5", at: "2026-12-30T10:28:00Z" }
+generated: { by: "agent/claude-sonnet-5.5", at: "2026-12-30T11:26:00Z" }
 code_refs:
   - "package.json"
   - "pnpm-workspace.yaml"
@@ -33,7 +33,7 @@ Source of truth for this topic ("Runtime", "Tooling", "Wrapped or written in-hou
 | Releases (once core has its own repo) | **Changesets** | Versions and changelogs for `core-api` and core's image |
 
 **Wrapped or written in-house:**
-- **Release-name parsing** (`selection/parse`, see [[concept/source-ranking]]): `@viren070/parse-torrent-title` (MIT, TypeScript, actively released, one maintainer) behind our interface; only `selection/parse/name.ts` imports it. Our own rules sit on top (`.ts` container vs TeleSync, DV profiles, HLG, `W x H` sizes) plus extractors for addon layouts (Torrentio's seeders/size lines, Easynews++'s size/duration, debrid-cached tags). Measured on a hand-labelled set of 149 real names at ≥97% per field. If the package goes quiet, vendor it.
+- **Release-name parsing** (`selection/parse`, see [[concept/source-ranking]]): `@aiostreams/release-parser` (MIT, TypeScript, one maintainer; until 2026-12-30 under its former name `@viren070/parse-torrent-title`, the same code) behind our interface; only `selection/parse/name.ts` imports it. Our own rules sit on top (`.ts` container vs TeleSync, DV profiles, HLG, `W x H` sizes) plus extractors for addon layouts (Torrentio's seeders/size lines, Easynews++'s size/duration, debrid-cached tags). Measured on a hand-labelled set of 149 real names at ≥97% per field. If the package goes quiet, vendor it.
 - **SRT/ASS → WebVTT** ([[architecture/core-subtitles-and-player-state]]): our own converter (~150 lines). The libraries are small and often stale.
 - **Rate limiting** ([[architecture/security-trust-domains]]): a small SQLite-backed per-IP/per-email limiter in `packages/auth`, used by the client on every public path. It is the only limit the client relies on; a proxy's `rateLimit` or CrowdSec can be added by an operator, never assumed.
 - **Prepare-job scheduling** ([[architecture/engine-prepare-ahead]]): a loop over `prepare_jobs`. No queue library, and no Redis.
