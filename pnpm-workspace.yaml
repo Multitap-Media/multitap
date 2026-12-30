@@ -4,6 +4,12 @@ packages:
 # Exact versions for every added dependency; Renovate keeps them current.
 saveExact: true
 
+# A release has to be 3 days old, in minutes: as `minimumReleaseAge` in renovate.json,
+# which covers direct dependencies only; this covers the indirect ones too. pnpm
+# also refuses a lockfile with a younger one. For an urgent fix, name it for the
+# time being: `minimumReleaseAgeExclude: ['hono@4.13.28']`.
+minimumReleaseAge: 4320
+
 # pnpm 12 blocks dependency build scripts unless listed here. better-sqlite3
 # ships prebuilt binaries, so its node-gyp fallback build is skipped.
 allowBuilds:
