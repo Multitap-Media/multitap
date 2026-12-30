@@ -1,4 +1,5 @@
 ## 2026-12-30
+* **Update**: Multitap 0.2.5 released (addons' status videos refused, Comet's uncached links, hono 5 and the first Renovate updates; no `/v1` change, so a patch). Updated `process/core-release.md` (the `v0.2.5` tag).
 * **Update**: Release names are parsed with `@aiostreams/release-parser` 1.0.1, the new name of `@viren070/parse-torrent-title`, which is deprecated on npm; its compiled code is the same as 0.9.2's. Updated `architecture/toolchain.md`.
 * **Update**: pnpm waits 3 days for a release too, indirect dependencies included (owner): Renovate's own wait covers direct ones only, and its pull requests kept bringing in day-old indirect ones. Updated `architecture/toolchain.md`.
 
