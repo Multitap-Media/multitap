@@ -31,7 +31,7 @@
   "dependencies": {
     "@multitap/addon-protocol": "workspace:*",
     "openapi-fetch": "0.17.0",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0"
