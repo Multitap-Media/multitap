@@ -3,6 +3,10 @@
 * **Update**: Release names are parsed with `@aiostreams/release-parser` 1.0.1, the new name of `@viren070/parse-torrent-title`, which is deprecated on npm; its compiled code is the same as 0.9.2's. Updated `architecture/toolchain.md`.
 * **Update**: pnpm waits 3 days for a release too, indirect dependencies included (owner): Renovate's own wait covers direct ones only, and its pull requests kept bringing in day-old indirect ones. Updated `architecture/toolchain.md`.
 
+## 2026-12-29
+* **Creation**: Documented concept `decision/timeline-over-segments.md` (maintainer decision: one timeline module, with skip segments as its first kind), with its `decision/index.md` and `project-map.md` entries.
+* **Update**: `architecture/segments-module.md` is now `architecture/timeline-module.md` (the item kinds, a reference cut per source, `?kinds=`, the providers as read on 2026-12-29). Updated `architecture/configuration.md` (the planned `MULTITAP_TIMELINE_*`), `architecture/core-v1-api.md` (the planned route), `architecture/core-modules.md`, `process/build-plan.md` and `process/risk-register.md` (R31), with their index entries, and the ROADMAP item.
+
 ## 2026-12-28
 * **Creation**: Documented concept `decision/placeholder-videos-rejected.md` (addons' status videos: the lengths measured, the length rule, `too-short`), with its `decision/index.md` and `project-map.md` entries. Updated `architecture/engine-prepare-stream.md` (the reason; the probe cache hazard), `decision/auto-select-and-fallback.md`, `concept/source-ranking.md` (Comet's not-cached marker) and `process/risk-register.md` (R33).
 * **Update**: Renovate opened its first pull requests. `renovate.json` holds TypeScript below 6.1, leaves `engines` alone and keeps the Dockerfile's pnpm in step; the code is ready for the first grouped update and for hono 5. Updated `architecture/toolchain.md`.

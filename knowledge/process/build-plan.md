@@ -1,7 +1,7 @@
 ---
 type: Process
 title: "Build history and plan: Multitap's phases"
-description: "The phases Multitap was built in (0 spike, 1 addon layer, 2 sessions, gateway and library, the per-item state of phase 3) and the planned ones (4 preparation and live, 5 remote engines), the engine track, direct play and remux, and the optional segments module; phase numbers in code comments refer to this table."
+description: "The phases Multitap was built in (0 spike, 1 addon layer, 2 sessions, gateway and library, the per-item state of phase 3) and the planned ones (4 preparation and live, 5 remote engines), the engine track, direct play and remux, and the optional timeline module; phase numbers in code comments refer to this table."
 tags: [plan, phases, status, process]
 generated: { by: "agent/claude-opus-5.5", at: "2026-11-03T12:00:00Z" }
 status: stable
@@ -22,7 +22,7 @@ Multitap was built in phases, first inside a larger project whose apps are its f
 
 **Direct play and remux** (later): `player` capabilities and the delivery choice ([[concept/delivery-modes]]), the gateway's byte-range path with direct play first, then a remux output in the engine and Multitap's `remux` delivery.
 
-**Segments** (optional, additive): a module for skip-intro and skip-outro data from third-party providers ([[architecture/segments-module]]).
+**Timeline** (optional, additive): a module for data tied to moments of a video, from third-party providers: skip segments first, then trivia, appearances and the like as providers turn up ([[architecture/timeline-module]], [[decision/timeline-over-segments]]).
 
 **Single-user local client** (later, packaging): the engine, Multitap and a one-person UI on one machine, direct play by default.
 

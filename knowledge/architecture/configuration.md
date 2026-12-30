@@ -64,9 +64,9 @@ Every variable but `NODE_ENV` carries the `MULTITAP_` prefix, core's public name
 | `MULTITAP_STREAM_STORE_TTL_MS` | `6h` | How long a source list's candidate keys stay valid; older keys get `409` on session create |
 | `MULTITAP_ADDON_PRIVATE_ALLOW` | empty | Comma-separated IPs, CIDRs and host names that addon redirects and subtitle files may reach although they are private (a LAN addon or subtitle host). Everything else private, loopback, link-local or metadata is refused; a metadata address only when listed exactly. An invalid entry stops startup ([[architecture/addon-private-host-guard]]) |
 | `MULTITAP_SUBTITLE_TIMEOUT_MS` / `MULTITAP_SUBTITLE_MAX_BYTES` | `10000` / `5242880` (5 MiB) | Fetching an addon subtitle file |
-| `MULTITAP_SEGMENTS_PROVIDERS` | empty (module off) | **Planned ([[architecture/segments-module]]).** Comma-separated segment providers to enable, e.g. `introdb`; empty leaves the module unmounted and `/v1/segments` answers `404`. |
-| `MULTITAP_SEGMENTS_TIMEOUT_MS` / `MULTITAP_SEGMENTS_CACHE_TTL_MS` / `MULTITAP_SEGMENTS_NEGATIVE_TTL_MS` | planned: e.g. `4000` / `30d` / `1h` | **Planned ([[architecture/segments-module]]).** Per-provider request timeout; how long a found segment list is cached (long); how long "none found" or a failure is cached (short). Names and values are provisional; per-provider overrides (`SEGMENTS_<PROVIDER>_…`) if needed. |
-| `MULTITAP_SEGMENTS_USER_AGENT` | planned: `Multitap/<version> (+https://multitap.dev)` | **Planned ([[architecture/segments-module]]).** `User-Agent` of provider requests; one rate limit and one cache apply to all callers. |
+| `MULTITAP_TIMELINE_PROVIDERS` | empty (module off) | **Planned ([[architecture/timeline-module]]).** Comma-separated timeline providers to enable, e.g. `introdb`; empty leaves the module unmounted and `/v1/timeline` answers `404`. |
+| `MULTITAP_TIMELINE_TIMEOUT_MS` / `MULTITAP_TIMELINE_CACHE_TTL_MS` / `MULTITAP_TIMELINE_NEGATIVE_TTL_MS` | planned: e.g. `4000` / `30d` / `1h` | **Planned ([[architecture/timeline-module]]).** Per-provider request timeout; how long a found timeline is cached (long); how long "none found" or a failure is cached (short). Names and values are provisional; per-provider overrides (`TIMELINE_<PROVIDER>_…`) if needed. |
+| `MULTITAP_TIMELINE_USER_AGENT` | planned: `Multitap/<version> (+https://multitap.dev)` | **Planned ([[architecture/timeline-module]]).** `User-Agent` of provider requests; one rate limit and one cache apply to all callers. |
 
 ## What is a setting
 
