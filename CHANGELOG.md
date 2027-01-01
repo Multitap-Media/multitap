@@ -27,6 +27,31 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Added
+
+- **Engines have a `kind` and `deliveries`.** `kind` is the API an engine
+  speaks: `rivulet`, the default, which every engine already stored becomes.
+  `deliveries` is what Multitap may have it produce. Nothing changes for an
+  existing engine, or for a `PUT` without the new fields. Migration
+  `0014_engine_kinds`.
+- **Remux: `delivery: 'remux'` on `POST /v1/sessions`** copies a source's video
+  into HLS and converts only its audio, to AAC. It takes an engine of kind
+  `stremio`: Stremio's own server, 4.25.0 or later, which Multitap doesn't ship.
+  `player` says what may be copied; without it, 8-bit H.264 is. Some films can't
+  be copied (MPEG-TS, and keyframes that lie wrong): those fail with the new
+  `failureReason` `delivery-unavailable`, and nothing is transcoded instead.
+  Setting it up: `docs/stremio-engine.md`. Migration `0015_remux_sessions`
+  (okf:architecture/remux-engine).
+- **`POST /v1/sessions` takes an optional `player`:** the containers, video and
+  audio codecs, HDR formats and bitrate a player can play. With it, `auto`
+  (the default) remuxes a source the player takes when an engine can copy it,
+  and transcodes any other, at most 20 s later than before. The session's
+  `delivery` and `engineId` are final once it is `ready`. Nothing changes
+  without a `player` or without an engine of kind `stremio`. When several
+  players share a session, send what all of them play; each viewer gets an
+  engine session of their own, and counts for its limit. Multitap logs when a source
+  could have played directly, which isn't built yet (okf:concept/delivery-modes).
+
 ## 0.2.5 (2026-12-30)
 
 ### Fixed

@@ -92,6 +92,7 @@ const STATUS: Record<SessionErrorCode, ContentfulStatusCode> = {
   'engine-busy': 503,
   'shutting-down': 503,
   'unknown-profile': 400,
+  'no-delivery': 400,
 };
 
 /** Runs `fn`, turning a {@link SessionError} into its problem. */
@@ -119,7 +120,8 @@ const createSessionRoute = createRoute({
     'Plays a picked source (`source: {key}`, a candidate key from `/v1/streams`; no fallback) or lets Multitap ' +
     'choose (`source: {auto: true}`: rank for the engine, try the playable candidates in order, stop after ' +
     '`MULTITAP_AUTO_SELECT_MAX_ATTEMPTS`, retry a failed torrent once after `MULTITAP_AUTO_SELECT_RETRY_AFTER_MS`). ' +
-    "The engine is the candidate's affinity, else `engine`, else the default. " +
+    "The engine is the candidate's affinity, else `engine`, else the default; with a `player`, `auto` first tries " +
+    'an engine that remuxes, and the session names the one it ended up on. ' +
     "`quality` is capped at the engine's `liveMaxHeight` and `MULTITAP_SESSION_MAX_BITRATE`; with `maxHeight` and no " +
     '`bitrate`, Multitap derives a bitrate from the height (`MULTITAP_SESSION_BITRATE_BY_HEIGHT`). The resulting quality ' +
     "is part of the session's identity. Auto-select abandons a candidate that isn't ready within " +
@@ -146,12 +148,12 @@ const createSessionRoute = createRoute({
       links: sessionLinks(fromBody),
     },
     400: problemContent(
-      "The request failed validation, the engine is unknown, or `readyBy` came without `mode: 'full'`",
+      "The request failed validation, the engine is unknown or lacks the `delivery`, no engine can `remux`, or `readyBy` came without `mode: 'full'`",
     ),
     ...authResponses,
     409: problemContent('The candidate key has expired or is unknown: list the sources again'),
     422: problemContent("The candidate key belongs to another item's source list"),
-    501: problemContent('Not built yet: `delivery` `direct` and `remux`'),
+    501: problemContent('Not built yet: `delivery` `direct`'),
     503: {
       ...problemContent(
         "With `MULTITAP_ENGINE_ADMISSION=reject`, the engine's resolving and playing sessions already reach its `liveConcurrency`; or Multitap is shutting down",

@@ -174,7 +174,9 @@ export interface ServerGoClient {
    * when given. `range` is passed on. Returns the raw response.
    */
   liveFetch(request: LiveFetchRequest): Promise<Response>;
-  /** `GET /metrics` (Prometheus text), for health. */
+  /** The health check: the status of `GET /metrics`, `200` when the engine is up. Rejects when nothing answers. */
+  checkHealth(timeoutMs: number): Promise<number>;
+  /** `GET /metrics` (Prometheus text). */
   metrics(): Promise<string>;
   /**
    * `GET /opensubHash?videoUrl=`: the OpenSubtitles hash and size of the file,

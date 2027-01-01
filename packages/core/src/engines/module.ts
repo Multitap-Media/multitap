@@ -7,6 +7,7 @@
  */
 import type { EngineStatus, SessionQuality, SessionTracks } from '@multitap/api';
 import type { Stream } from '@multitap/addon-protocol';
+import type { RemuxVideoCodec } from './remux.ts';
 import type { EnginePrepareStatus, OpenSubHash, PrepareAudio } from './server-go-types.ts';
 
 /**
@@ -18,6 +19,36 @@ export interface EngineHandle {
   readonly sid: string;
   /** Overrides the engine applied when it created the session; absent = its defaults (okf:architecture/rendition-and-bandwidth). */
   readonly quality?: SessionQuality;
+}
+
+/** What the engine's probe says about a source, for choosing a delivery (sessions/delivery.ts). */
+export interface SourceFacts {
+  /** ffmpeg's format name (`matroska,webm`). */
+  formatName?: string;
+  /** The video stream that plays; absent without one. */
+  video?: {
+    /** ffmpeg's codec name. */
+    codec: string;
+    height?: number;
+    profile?: string;
+    bitDepth?: number;
+    /** Lower case; `none` for SDR, and absent when the engine doesn't say. */
+    hdr?: string;
+  };
+  /** Every audio track, and the text subtitles only. */
+  tracks: SessionTracks;
+  /** Average of the whole file, bits per second, from the size the addon gave. */
+  bitrate?: number;
+}
+
+/** What a session to remux asks of its engine (okf:architecture/remux-engine). */
+export interface RemuxRequest {
+  /** Codecs the player takes, among those a remux can carry. Never empty. */
+  videoCodecs: readonly RemuxVideoCodec[];
+  /** Audio becomes AAC with at most this many channels. */
+  maxAudioChannels: number;
+  /** Whether the player takes the source as it is. */
+  accepts: (source: SourceFacts) => boolean;
 }
 
 export interface PrepareRequest {
@@ -33,6 +64,11 @@ export interface PrepareRequest {
    * started with {@link EngineModule.startPrepare}.
    */
   mode: 'play' | 'full';
+  /**
+   * Copy the video instead of transcoding it. A source this can't be done for
+   * is unplayable (`delivery-unavailable`); nothing is transcoded instead.
+   */
+  remux?: RemuxRequest;
   /**
    * Requested overrides, already capped by the caller at `liveMaxHeight` and
    * `MULTITAP_SESSION_MAX_BITRATE`. Sent only to an engine with `sessionOverrides`;
@@ -52,6 +88,11 @@ export interface PrepareRequest {
   minDurationSec?: number | undefined;
   /** Reports `status` changes while preparing, for `session.status` events. */
   onStatus?: (status: EngineStatus) => void;
+  /**
+   * Called once a source that isn't live was probed and is long enough, before
+   * the engine's height limits are checked. Must not throw.
+   */
+  onSource?: (source: SourceFacts) => void;
   signal?: AbortSignal;
 }
 
@@ -70,9 +111,12 @@ export interface PrepareRequest {
  * - `engine-offline`: the engine didn't answer
  * - `engine-error`: the engine answered with an unexpected status
  * - `engine-busy`: the engine refused a torrent create with `503` (at its
- *   `STREMIO_MAX_ENGINES` cap), again after waiting its `Retry-After` once
+ *   `STREMIO_MAX_ENGINES` cap), again after waiting its `Retry-After` once; or
+ *   it remuxes as many sessions as it can
  * - `prepare-unsupported`: mode `full` on an engine without engine-side
  *   preparation (okf:architecture/engine-prepare-ahead)
+ * - `delivery-unavailable`: the source, the player or the engine rules out the
+ *   delivery that was asked for (okf:concept/delivery-modes)
  */
 export const UNPLAYABLE_ENGINE_REASONS = [
   'unsupported',
@@ -86,6 +130,7 @@ export const UNPLAYABLE_ENGINE_REASONS = [
   'engine-error',
   'engine-busy',
   'prepare-unsupported',
+  'delivery-unavailable',
 ] as const;
 export type UnplayableEngineReason = (typeof UNPLAYABLE_ENGINE_REASONS)[number];
 
@@ -98,6 +143,8 @@ export type PrepareResult =
       tracks?: SessionTracks;
       /** A live source, proxied and not transcoded: no quality, no tracks, no engine HLS session. */
       live?: boolean;
+      /** The video is copied, as {@link PrepareRequest.remux} asked. */
+      remux?: boolean;
     }
   | { ok: false; reason: UnplayableEngineReason; retryable: boolean };
 
@@ -112,6 +159,13 @@ export type EnginePrepareResult =
   | { kind: 'no-duration' }
   /** The prepared session wouldn't fit the engine's segment cache cap. */
   | { kind: 'too-large' };
+
+export interface FetchMediaOptions {
+  /** For a live segment. */
+  range?: string | undefined;
+  /** Who asks: the media token's subject. An engine that works on one position per session keeps viewers apart by it. */
+  viewer?: string | undefined;
+}
 
 export interface EngineModule {
   /**
@@ -152,7 +206,7 @@ export interface EngineModule {
     handle: EngineHandle,
     file: string,
     signal?: AbortSignal,
-    options?: { range?: string | undefined },
+    options?: FetchMediaOptions,
   ): Promise<Response>;
 
   /**

@@ -115,6 +115,8 @@ describe('database', () => {
       '0011_item_player_states',
       '0012_prepare_jobs',
       '0013_live_sessions',
+      '0014_engine_kinds',
+      '0015_remux_sessions',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({
@@ -135,6 +137,8 @@ describe('database', () => {
       last_seen: { notNull: false, pk: false },
       local_addon: { notNull: true, pk: false },
       proxy_password: { notNull: false, pk: false },
+      kind: { notNull: true, pk: false },
+      deliveries_json: { notNull: false, pk: false },
     });
     expect(await columns(db, 'api_keys')).toEqual({
       id: { notNull: true, pk: true },

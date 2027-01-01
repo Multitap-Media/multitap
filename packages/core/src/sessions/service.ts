@@ -20,7 +20,9 @@ import {
   type EngineDescriptor,
   type EngineStatus,
   type HighResPolicy,
+  type ParsedSource,
   type PlaybackSession,
+  type PlayerCapabilities,
   type ReleaseReason,
   type SessionItem,
   type SessionQuality,
@@ -29,7 +31,13 @@ import {
 } from '@multitap/api';
 import type { Stream } from '@multitap/addon-protocol';
 import type { BitrateRung, Config } from '../config.ts';
-import type { EngineHandle, EngineModule, PrepareResult } from '../engines/module.ts';
+import type {
+  EngineHandle,
+  EngineModule,
+  PrepareResult,
+  RemuxRequest,
+  SourceFacts,
+} from '../engines/module.ts';
 import { NoDefaultEngineError } from '../engines/index.ts';
 import type { EventBus } from '../events/bus.ts';
 import type { Clock } from '../lib/clock.ts';
@@ -41,6 +49,14 @@ import { chooseAudioTrack, resolvePreferredLanguages } from '../selection/langua
 import { sortByRank } from '../selection/rank.ts';
 import type { StreamStore } from '../selection/stream-store.ts';
 import type { SubtitleHints } from '../subtitles/index.ts';
+import {
+  chooseDelivery,
+  containerOf,
+  PLAIN_PLAYER,
+  remuxCodecs,
+  remuxRuledOut,
+  TYPICAL_PLAYERS,
+} from './delivery.ts';
 import { sessionIdentity } from './identity.ts';
 import { PrepareJobs } from './prepare-jobs.ts';
 import type { PlaybackSessionRecord, SessionRepository } from './repository.ts';
@@ -63,7 +79,9 @@ export type SessionErrorCode =
   /** Multitap is shutting down (after {@link SessionService.stop}): no new sessions. */
   | 'shutting-down'
   /** The request names a profile that doesn't exist. */
-  | 'unknown-profile';
+  | 'unknown-profile'
+  /** The engine, or every engine, lacks the delivery asked for, or the mode or player rules it out. */
+  | 'no-delivery';
 
 export class SessionError extends Error {
   override name = 'SessionError';
@@ -128,6 +146,8 @@ export interface SessionServiceDeps {
   getEngine: (id: string) => Promise<EngineDescriptor | undefined>;
   /** The engine for a request that names none; throws {@link NoDefaultEngineError} when there is none (`defaultEngineId`). */
   defaultEngine: () => Promise<string>;
+  /** Every engine with its last known `online`, to find one that remuxes; without it a request must name one. */
+  listEngines?: (() => Promise<EngineDescriptor[]>) | undefined;
   /** Raw streams behind candidate keys (okf:architecture/normalized-addon-types). */
   streams: StreamStore;
   autoSources: AutoSources;
@@ -256,12 +276,12 @@ export function effectiveQuality(
 
 /**
  * The file a session's media starts from (okf:architecture/media-gateway): the HLS
- * entry for a transcode and for a live source, which is proxied HLS.
+ * entry for a transcode, a remux and a live source, which is proxied HLS.
  */
 export function mediaEntryOf(
   record: Pick<PlaybackSessionRecord, 'delivery' | 'live'>,
 ): 'master.m3u8' | 'stream' {
-  return record.delivery === 'transcode' || record.live ? 'master.m3u8' : 'stream';
+  return record.delivery !== 'direct' || record.live ? 'master.m3u8' : 'stream';
 }
 
 /** The API view of a record (`PlaybackSession`). Never includes the raw stream. */
@@ -312,7 +332,7 @@ export function handleOf(record: PlaybackSessionRecord): EngineHandle | undefine
 type SourceOrigin = Pick<SourceCandidate, 'addonId' | 'addonName' | 'name' | 'title'>;
 
 type Plan =
-  | { kind: 'picked'; key: string; stream: Stream; origin: SourceOrigin }
+  | { kind: 'picked'; key: string; stream: Stream; origin: SourceOrigin; parsed: ParsedSource }
   | {
       kind: 'auto';
       preferBingeGroup?: string | undefined;
@@ -334,7 +354,39 @@ interface Job {
    * the request left the delivery to Multitap and isn't a preparation.
    */
   allowLive: boolean;
+  /** For the delivery choice (`sessions/delivery.ts`). */
+  choice: {
+    requested: 'auto' | 'remux' | 'transcode';
+    player: PlayerCapabilities | undefined;
+    /** As requested, not capped at what the engine transcodes. */
+    quality: SessionQuality | undefined;
+  };
+  /** Engines to try a remux on, best first. Without one the session is transcoded. */
+  remuxers: EngineDescriptor[];
+  /** `auto`: candidate keys no remux is tried for again. */
+  notRemuxed: Set<string>;
+  /** Admission was asked already ({@link SessionService.#admit}); else it is before the first transcode. */
+  admitted: boolean;
 }
+
+/**
+ * How long `auto` tries a remux before it transcodes. Enough to open a slow
+ * link; a torrent still looking for peers then goes on on the other engine.
+ */
+export const REMUX_TRY_MS = 20_000;
+
+/** A remux engine's refusals that say nothing about the source: another engine may take it. */
+const ENGINE_REFUSED: ReadonlySet<string> = new Set(['engine-busy', 'engine-offline']);
+/** Failures of a source on any engine: no use in transcoding it. */
+const SOURCE_FAILED: ReadonlySet<string> = new Set(['too-short', 'external']);
+
+type AttemptResult = PrepareResult | { ok: false; reason: 'attempt-timeout'; retryable: true };
+
+/** Audio languages for the session's start track, most wanted first. */
+const wantedAudio = (job: Pick<Job, 'audioLanguage' | 'preferredLanguages'>): readonly string[] =>
+  job.audioLanguage === undefined
+    ? job.preferredLanguages
+    : [job.audioLanguage, ...job.preferredLanguages];
 
 export class SessionService {
   readonly #o: SessionServiceDeps;
@@ -468,7 +520,7 @@ export class SessionService {
    * `POST /v1/sessions`. Returns an open session with the same identity
    * (`created: false`) or a new one in `resolving`.
    *
-   * @throws {SessionError} `not-implemented`, `ready-by-needs-full`,
+   * @throws {SessionError} `not-implemented`, `no-delivery`, `ready-by-needs-full`,
    *   `candidate-expired`, `candidate-mismatch`, `unknown-engine`,
    *   `engine-busy` (admission `reject` only; never for a `full` session or an
    *   idempotent match), `shutting-down` (after {@link stop}).
@@ -484,12 +536,26 @@ export class SessionService {
       );
     }
     const delivery = request.delivery ?? 'auto';
-    if (delivery === 'direct' || delivery === 'remux') {
+    if (delivery === 'direct') {
       throw new SessionError(
         'not-implemented',
-        `Delivery '${delivery}' is not built yet; use 'auto' or 'transcode'.`,
+        "Delivery 'direct' is not built yet; use 'auto', 'remux' or 'transcode'.",
       );
     }
+    let remux = delivery === 'remux';
+    if (remux && mode === 'full') {
+      throw new SessionError('no-delivery', "Mode 'full' always transcodes: it can't be a remux.");
+    }
+    if (remux && remuxCodecs(request.player ?? PLAIN_PLAYER) === undefined) {
+      throw new SessionError('no-delivery', "The player takes no video codec that 'remux' has.");
+    }
+
+    /** `auto` may become a remux: the client said what its player takes. */
+    const mayRemux =
+      delivery === 'auto' &&
+      mode === 'play' &&
+      request.player !== undefined &&
+      remuxCodecs(request.player) !== undefined;
 
     let plan: Plan;
     let engineId: string | undefined;
@@ -514,8 +580,15 @@ export class SessionService {
         addonName: addon.name,
         name: '',
         title: '',
+        parsed: {},
       };
-      plan = { kind: 'picked', key: request.source.key, stream: stored.stream, origin };
+      plan = {
+        kind: 'picked',
+        key: request.source.key,
+        stream: stored.stream,
+        origin,
+        parsed: origin.parsed,
+      };
       if (stored.flags !== undefined) {
         // An explicit choice still plays; the key is a hash, never a URL.
         this.#o.logger.warn(
@@ -528,7 +601,13 @@ export class SessionService {
       plan = { kind: 'auto', preferBingeGroup: request.source.preferBingeGroup };
       engineId = request.engine;
     }
+    const named = engineId !== undefined;
+    let remuxers = !named && (remux || mayRemux) ? await this.#remuxEngines() : [];
+    if (!named && remux && remuxers.length === 0) {
+      throw new SessionError('no-delivery', 'No engine can remux.');
+    }
     try {
+      engineId ??= remux ? remuxers[0]?.id : undefined;
       engineId ??= await this.#o.defaultEngine();
     } catch (err) {
       if (err instanceof NoDefaultEngineError)
@@ -556,13 +635,24 @@ export class SessionService {
     const engine = await this.#o.getEngine(engineId);
     if (engine === undefined)
       throw new SessionError('unknown-engine', `Unknown engine '${engineId}'.`);
+    if (named && (remux || mayRemux) && engine.deliveries.includes('remux')) {
+      remuxers = [engine];
+      // Nothing to fall back to on the engine the request names.
+      if (!engine.deliveries.includes('transcode')) remux = true;
+    }
+    const needed = remux ? 'remux' : 'transcode';
+    if (!engine.deliveries.includes(needed)) {
+      throw new SessionError(
+        'no-delivery',
+        `Engine '${engineId}' can't ${needed}; it has: ${engine.deliveries.join(', ')}.`,
+      );
+    }
 
     // Capped, with a bitrate derived from maxHeight when none was asked (okf:architecture/rendition-and-bandwidth).
-    const requestedQuality = effectiveQuality(
-      request.quality,
-      engine.capabilities,
-      config.sessions,
-    );
+    // A remux can't change it, only refuse what is over it: kept as asked.
+    const requestedQuality = remux
+      ? request.quality
+      : effectiveQuality(request.quality, engine.capabilities, config.sessions);
     const identity = sessionIdentity({
       key: request.key,
       item: request.item,
@@ -573,6 +663,7 @@ export class SessionService {
       preferredLanguages: request.preferredLanguage === undefined ? undefined : preferredLanguages,
       profileId: request.profileId,
       mode,
+      player: remux || mayRemux ? request.player : undefined,
     });
 
     const make = async () => {
@@ -584,7 +675,12 @@ export class SessionService {
       }
       this.#refuseIfStopped();
       // A session to prepare is no live load: the engine runs its job at low priority.
-      if (mode !== 'full') this.#admit(engine);
+      // Nor is one that may be a remux on another engine, until it has to be transcoded.
+      const remuxFirst =
+        !remux &&
+        remuxers.length > 0 &&
+        (plan.kind === 'auto' || !this.#ruledOut(plan.parsed, request));
+      if (mode !== 'full' && !remuxFirst) this.#admit(engine);
       const now = this.#o.clock();
       const record = await this.#o.repo.create(
         {
@@ -595,7 +691,7 @@ export class SessionService {
           identity,
           candidates: null,
           engineId: engine.id,
-          delivery: 'transcode',
+          delivery: remux ? 'remux' : 'transcode',
           mode,
           highRes: request.highRes ?? config.selection.defaultHighRes,
           requestedQuality: requestedQuality ?? null,
@@ -630,6 +726,10 @@ export class SessionService {
         // The request's, else the profile's choice for the item (P1).
         audioLanguage: request.audioLanguage ?? state?.audioLanguage ?? undefined,
         allowLive: delivery === 'auto' && mode === 'play',
+        choice: { requested: delivery, player: request.player, quality: request.quality },
+        remuxers,
+        notRemuxed: new Set(),
+        admitted: !remuxFirst,
       };
       this.#jobs.set(record.id, job);
       // stop() came while the record was written: it resolves nothing (start()
@@ -651,6 +751,24 @@ export class SessionService {
     };
     // Two creates with one identity: the second waits and finds the first.
     return identity === null ? make() : this.#locked(`identity:${identity}`, make);
+  }
+
+  /**
+   * The engines for a remux whose request names none: those that answer first,
+   * then by how few sessions they have (okf:architecture/remux-engine).
+   */
+  async #remuxEngines(): Promise<EngineDescriptor[]> {
+    const rank = (engine: EngineDescriptor) => {
+      const { resolving, playing } = this.engineLoad(engine.id);
+      return (engine.online === false ? 1_000_000 : 0) + resolving + playing;
+    };
+    return ((await this.#o.listEngines?.()) ?? [])
+      .filter((engine) => engine.deliveries.includes('remux'))
+      .sort((a, b) => rank(a) - rank(b));
+  }
+
+  #ruledOut(parsed: ParsedSource, request: Pick<CreateSession, 'player' | 'quality'>): boolean {
+    return remuxRuledOut(parsed, request.player ?? PLAIN_PLAYER, request.quality);
   }
 
   /** `GET /v1/sessions/{id}`: the session, or undefined. A read counts as access. */
@@ -994,14 +1112,7 @@ export class SessionService {
     try {
       if (plan.kind === 'picked') {
         // A picked source has no fallback, so it keeps the engine's full timeouts.
-        const result = await this.#attempt(
-          record,
-          engine,
-          plan.key,
-          plan.stream,
-          job,
-          job.controller.signal,
-        );
+        const result = await this.#deliver(record, engine, plan, job, null);
         if (result.ok) {
           await this.#commitReady(record.id, plan.key, plan.stream, result, job, plan.origin);
         } else {
@@ -1060,7 +1171,9 @@ export class SessionService {
     const retries: { candidate: SourceCandidate; stream: Stream; failedAt: number }[] = [];
     const tryOne = async (candidate: SourceCandidate, stream: Stream) => {
       attempts += 1;
-      return this.#attemptLimited(record, engine, candidate.key, stream, job);
+      const { key, parsed } = candidate;
+      const limit = config.selection.autoAttemptTimeoutMs;
+      return this.#deliver(record, engine, { key, stream, parsed }, job, limit);
     };
 
     // The engine refused a torrent create at its torrent cap (and again after
@@ -1090,6 +1203,8 @@ export class SessionService {
       }
       if (result.reason === 'engine-busy') {
         busy = true;
+        // At its limit of remuxes it refuses every source, not only torrents.
+        if (record.delivery === 'remux') break;
         continue;
       }
       if (result.retryable && candidate.kind === 'torrent') {
@@ -1131,8 +1246,64 @@ export class SessionService {
   }
 
   /**
-   * An auto-select attempt with `MULTITAP_AUTO_SELECT_ATTEMPT_TIMEOUT_MS` (okf:decision/auto-select-and-fallback): past
-   * it, the prepare is aborted and the candidate counts as failed (retryable,
+   * Prepares one source: by a remux where the session may have one, else (or
+   * when `auto` doesn't get it) by a transcode on `engine`. Each engine gets
+   * the source for itself (okf:decision/engines-do-not-chain).
+   */
+  async #deliver(
+    record: PlaybackSessionRecord,
+    engine: EngineDescriptor,
+    source: { key: string; stream: Stream; parsed: ParsedSource },
+    job: Job,
+    timeoutMs: number | null,
+  ): Promise<AttemptResult> {
+    const { key, stream, parsed } = source;
+    // A session that asked for a remux, or whose engine has nothing else, gets no transcode.
+    const only = record.delivery === 'remux';
+    if (
+      job.remuxers.length > 0 &&
+      (only || (!job.notRemuxed.has(key) && !this.#ruledOut(parsed, job.choice)))
+    ) {
+      const limit = only ? timeoutMs : Math.min(REMUX_TRY_MS, timeoutMs ?? REMUX_TRY_MS);
+      let result: AttemptResult | undefined;
+      for (const remuxer of job.remuxers) {
+        job.engineId = remuxer.id;
+        try {
+          result = await this.#attemptLimited(record, remuxer, key, stream, job, limit, true);
+        } catch (err) {
+          if (only || job.controller.signal.aborted) throw err;
+          this.#o.logger.error({ err, sessionId: record.id }, 'remux failed unexpectedly');
+          result = { ok: false, reason: 'engine-error', retryable: false };
+        }
+        if (result.ok || !ENGINE_REFUSED.has(result.reason)) break;
+      }
+      if (result !== undefined) {
+        if (only || result.ok || SOURCE_FAILED.has(result.reason)) return result;
+        if (job.controller.signal.aborted) return result;
+        if (!ENGINE_REFUSED.has(result.reason)) job.notRemuxed.add(key);
+        this.#o.logger.info(
+          { sessionId: record.id, reason: result.reason },
+          'no remux of this source; transcoding it',
+        );
+      }
+    }
+    if (!job.admitted) {
+      try {
+        // Before the job counts for this engine.
+        this.#admit(engine);
+      } catch (err) {
+        if (!(err instanceof SessionError)) throw err;
+        return { ok: false, reason: 'engine-busy', retryable: true };
+      }
+      job.admitted = true;
+    }
+    job.engineId = engine.id;
+    return this.#attemptLimited(record, engine, key, stream, job, timeoutMs, false);
+  }
+
+  /**
+   * An attempt with a time limit (`MULTITAP_AUTO_SELECT_ATTEMPT_TIMEOUT_MS` in
+   * auto-select, okf:decision/auto-select-and-fallback; null for none): past it, the prepare is aborted and the candidate counts as failed (retryable,
    * so a slow torrent gets its one retry), without waiting for the engine's
    * own timeouts (a dead torrent's metadata wait is minutes). A prepare that
    * still succeeds afterwards has its engine session released.
@@ -1143,10 +1314,11 @@ export class SessionService {
     key: string,
     stream: Stream,
     job: Job,
-  ): Promise<PrepareResult | { ok: false; reason: 'attempt-timeout'; retryable: true }> {
-    const timeoutMs = this.#o.config.selection.autoAttemptTimeoutMs;
+    timeoutMs: number | null,
+    remux: boolean,
+  ): Promise<AttemptResult> {
     const parent = job.controller.signal;
-    if (timeoutMs === null) return this.#attempt(record, engine, key, stream, job, parent);
+    if (timeoutMs === null) return this.#attempt(record, engine, key, stream, job, parent, remux);
     const attempt = new AbortController();
     const forward = () => {
       attempt.abort(parent.reason);
@@ -1155,7 +1327,7 @@ export class SessionService {
     else parent.addEventListener('abort', forward, { once: true });
     const timer = new AbortController();
     const timedOut = Symbol('timed out');
-    const prepared = this.#attempt(record, engine, key, stream, job, attempt.signal);
+    const prepared = this.#attempt(record, engine, key, stream, job, attempt.signal, remux);
     try {
       const outcome = await Promise.race([
         prepared,
@@ -1163,7 +1335,7 @@ export class SessionService {
         this.#attemptTimer(timeoutMs, timer.signal).then((): typeof timedOut => timedOut),
       ]);
       if (outcome !== timedOut) return outcome;
-      attempt.abort(new Error('auto-select attempt timed out'));
+      attempt.abort(new Error('attempt timed out'));
       // Settles soon (engine calls follow the signal); one that got ready anyway is released.
       this.#track(
         prepared.then(
@@ -1175,7 +1347,7 @@ export class SessionService {
       );
       this.#o.logger.info(
         { sessionId: record.id, timeoutMs },
-        'auto-select: candidate timed out; trying the next',
+        remux ? 'remux attempt timed out' : 'auto-select: candidate timed out; trying the next',
       );
       return { ok: false, reason: 'attempt-timeout', retryable: true };
     } finally {
@@ -1192,6 +1364,7 @@ export class SessionService {
     stream: Stream,
     job: Job,
     signal: AbortSignal,
+    remux: boolean,
   ): Promise<PrepareResult> {
     this.#emit({
       type: 'session.status',
@@ -1205,10 +1378,17 @@ export class SessionService {
       allowLive: job.allowLive,
       minDurationSec: this.#o.streams.get(key)?.minDurationSec,
       ...(record.requestedQuality === null ? {} : { quality: record.requestedQuality }),
+      ...(remux ? { remux: this.#remuxRequest(record, job) } : {}),
       signal,
+      onSource: (source) => {
+        // A remux logs what ruled it out itself.
+        if (!remux) this.#logChoice(record, job, source);
+      },
       onStatus: (status) => {
         // An abandoned attempt (timed out, released) reports nothing more.
         if (signal.aborted) return;
+        // Nor does a remux that gives way to a transcode: the session hasn't failed.
+        if (remux && record.delivery !== 'remux' && status.phase === 'failed') return;
         job.progress = status;
         this.#emit({
           type: 'session.status',
@@ -1216,6 +1396,79 @@ export class SessionService {
         });
       },
     });
+  }
+
+  /** What a `remux` session asks of its engine, for the request's `player` or a plain one. */
+  #remuxRequest(record: PlaybackSessionRecord, job: Job): RemuxRequest {
+    const player = job.choice.player ?? PLAIN_PLAYER;
+    const codecs = remuxCodecs(player);
+    // create() refused such a request.
+    if (codecs === undefined) throw new Error('a remux session without a codec');
+    return {
+      ...codecs,
+      accepts: (source) => {
+        const { notRemux } = chooseDelivery({
+          source,
+          player,
+          requested: 'remux',
+          mode: record.mode,
+          quality: job.choice.quality,
+        });
+        if (notRemux.length > 0) {
+          this.#o.logger.info(
+            { sessionId: record.id, video: source.video, notRemux },
+            'the player or the request rules out a remux of this source',
+          );
+        }
+        return notRemux.length === 0;
+      },
+    };
+  }
+
+  /**
+   * Logs the delivery a probed source could have: at `info` for the request's
+   * `player`, at `debug` for some typical players. Of a source that is
+   * transcoded; `direct` isn't acted on yet.
+   * Codecs and the container only, never names or URLs.
+   */
+  #logChoice(record: PlaybackSessionRecord, job: Job, source: SourceFacts): void {
+    const { player, requested, quality } = job.choice;
+    const audioTrack = chooseAudioTrack(source.tracks.audio, wantedAudio(job));
+    const facts = {
+      sessionId: record.id,
+      container: containerOf(source),
+      video: source.video,
+      audio: source.tracks.audio.map((t) => t.codec),
+    };
+    if (player !== undefined) {
+      const choice = chooseDelivery({
+        source,
+        player,
+        requested,
+        mode: record.mode,
+        quality,
+        audioTrack,
+      });
+      this.#o.logger.info(
+        {
+          ...facts,
+          wouldChoose: choice.delivery,
+          notDirect: choice.notDirect,
+          notRemux: choice.notRemux,
+        },
+        'delivery choice for the player',
+      );
+    }
+    if (!this.#o.logger.isLevelEnabled('debug')) return;
+    // What the source itself allows: the request's own limits are left out.
+    const wouldChoose = Object.fromEntries(
+      Object.entries(TYPICAL_PLAYERS).map(([name, typical]) => [
+        name,
+        chooseDelivery({ source, player: typical, requested: 'auto', mode: 'play', audioTrack })
+          .delivery,
+      ]),
+    );
+    this.#o.logger.debug({ ...facts, wouldChoose }, 'delivery choice for typical players');
   }
 
   async #commitReady(
@@ -1238,11 +1491,8 @@ export class SessionService {
       // The engine can't choose the default audio rendition (server-go marks the
       // file's default), so Multitap resolves the wanted language to an index the
       // client selects: the request's audioLanguage, then its preferred languages.
-      const wanted =
-        job.audioLanguage === undefined
-          ? job.preferredLanguages
-          : [job.audioLanguage, ...job.preferredLanguages];
-      const audioTrack = tracks === null ? undefined : chooseAudioTrack(tracks.audio, wanted);
+      const audioTrack =
+        tracks === null ? undefined : chooseAudioTrack(tracks.audio, wantedAudio(job));
       await this.#o.repo.setChosen(
         id,
         {
@@ -1255,6 +1505,7 @@ export class SessionService {
           audioTrack: audioTrack ?? null,
           bingeGroup: bingeGroupOf(stream) ?? null,
           live: prepared.live === true,
+          remux: prepared.remux === true,
         },
         now,
       );

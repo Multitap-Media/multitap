@@ -460,11 +460,12 @@ info findings stay in each area's progress concept.
   Multitap choosing the cheapest delivery from the engine's probe, the gateway's
   byte-range `/media/{token}/stream` path; `delivery: 'direct'` answers `501`
   today. High value for single viewers (no transcode at all). _Source:
-  okf:concept/delivery-modes, okf:process/build-plan._
-- [ ] **Remux** · L · `engine` (fork), then M · `multitap` — copy the video,
-  convert audio and container; needs its own keyframe-aligned output. The
-  engine's maintainer asked to keep it on the fork. _Source: #43 item 12;
-  okf:concept/delivery-modes, okf:process/upstream-engine-asks._
+  okf:concept/delivery-modes, okf:process/build-plan; proposed steps in
+  okf:process/direct-play-plan._
+- [ ] **Auto-select picks sources only a remux can play** · S · `multitap` — it ranks by
+  what the default engine can transcode, so a 4K source is skipped though `auto` could
+  remux it for the player. Remux itself is built, through Stremio's server
+  (`docs/stremio-engine.md`). _Source: okf:architecture/remux-engine._
 - [ ] **ABR ladder in the engine** · L · `engine` — one decode, many encodes,
   rungs per request, lazy/hybrid/all production policies, a `ladder`
   capability; accepted upstream as a new session shape behind a setting,

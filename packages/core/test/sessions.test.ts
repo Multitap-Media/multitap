@@ -876,16 +876,13 @@ describe('engine admission (okf:architecture/engine-session-lifecycle)', () => {
 });
 
 describe('not built yet (501)', () => {
-  it.each([{ delivery: 'direct' as const }, { delivery: 'remux' as const }])(
-    '%o',
-    async (extra) => {
-      const r = await rig();
-      await expectSessionError(
-        r.service.create({ item: MOVIE, source: { auto: true }, ...extra }),
-        'not-implemented',
-      );
-    },
-  );
+  it('direct play', async () => {
+    const r = await rig();
+    await expectSessionError(
+      r.service.create({ item: MOVIE, source: { auto: true }, delivery: 'direct' }),
+      'not-implemented',
+    );
+  });
 });
 
 // ---- Release and retention -----------------------------------------------------------------------

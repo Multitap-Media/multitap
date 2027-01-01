@@ -107,6 +107,8 @@ export interface ChosenSource {
   bingeGroup: string | null;
   /** A live source: the session's delivery becomes `direct`. */
   live?: boolean;
+  /** The engine copies the video: the session's delivery becomes `remux`. */
+  remux?: boolean;
 }
 
 /**

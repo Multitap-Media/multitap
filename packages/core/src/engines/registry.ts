@@ -1,10 +1,10 @@
 /**
  * Engine clients and health state (okf:concept/engine-descriptor, okf:architecture/engine-transport-and-health). One
- * {@link ServerGoClient} per engine descriptor, rebuilt when the descriptor's
- * transport or address changes; `online`/`lastSeen` as the health monitor
- * (health.ts) last saw them. Shared by the engine module and the monitor.
+ * client per engine descriptor, of its kind, rebuilt when the descriptor's
+ * kind, transport or address changes; `online`/`lastSeen` as the health monitor
+ * (health.ts) last saw them. Shared by the engine modules and the monitor.
  */
-import type { EngineDescriptor } from '@multitap/api';
+import type { EngineDescriptor, EngineKind } from '@multitap/api';
 import type { Db } from '../db/index.ts';
 import type { Secret } from '../lib/secret.ts';
 import {
@@ -16,6 +16,7 @@ import {
 import { createTransportFactory } from './lan-transport.ts';
 import { createServerGoClient, engineSelfBase, type ServerGoTimeouts } from './server-go.ts';
 import type { ServerGoClient } from './server-go-types.ts';
+import { createStremioClient, type StremioClient } from './stremio.ts';
 import type { EngineTransport, EngineTransportFactory } from './transport.ts';
 
 export interface EngineRegistryOptions {
@@ -44,10 +45,28 @@ export interface EngineEntry {
   proxyPassword?: Secret;
 }
 
-interface CachedClient {
-  fingerprint: string;
-  client: ServerGoClient;
+/** An engine of kind `stremio`. */
+export interface StremioEntry {
+  engine: EngineDescriptor;
+  client: StremioClient;
 }
+
+/** What the health monitor needs of an engine of any kind. */
+export interface CheckedEngine {
+  engine: EngineDescriptor;
+  client: Pick<ServerGoClient, 'checkHealth' | 'resetCapabilities'>;
+}
+
+interface Clients {
+  rivulet: ServerGoClient;
+  stremio: StremioClient;
+}
+
+type CachedClient = { fingerprint: string } & {
+  [K in EngineKind]: { kind: K; client: Clients[K] };
+}[EngineKind];
+
+type Target = Pick<EngineDescriptor, 'id' | 'transport' | 'address'>;
 
 export class EngineRegistry implements EngineHealthView {
   readonly #db: Db;
@@ -112,45 +131,75 @@ export class EngineRegistry implements EngineHealthView {
     }
   }
 
+  async #engine(engineId: string): Promise<EngineDescriptor | undefined> {
+    const engine = await getEngine(this.#db, engineId);
+    if (engine === undefined) this.forget(engineId);
+    return engine;
+  }
+
   /**
-   * The descriptor, a client for it and its proxy password (okf:architecture/secrets-classes-and-engine-password, read on
+   * A `rivulet` engine: the descriptor, a client for it and its proxy password
+   * (okf:architecture/secrets-classes-and-engine-password, read on
    * every call so a change through the API or the CLI applies at once);
-   * undefined for an unknown engine.
+   * undefined for an unknown engine or one of another kind.
    */
   async get(engineId: string): Promise<EngineEntry | undefined> {
-    const engine = await getEngine(this.#db, engineId);
-    if (engine === undefined) {
-      this.forget(engineId);
-      return undefined;
-    }
+    const engine = await this.#engine(engineId);
+    if (engine?.kind !== 'rivulet') return undefined;
     const entry: EngineEntry = { engine, client: this.clientFor(engine) };
     const proxyPassword = await getEngineProxyPassword(this.#db, engineId);
     if (proxyPassword !== undefined) entry.proxyPassword = proxyPassword;
     return entry;
   }
 
+  /** {@link get} for an engine of kind `stremio`. */
+  async getStremio(engineId: string): Promise<StremioEntry | undefined> {
+    const engine = await this.#engine(engineId);
+    return engine?.kind === 'stremio'
+      ? { engine, client: this.#clientOf('stremio', engine) }
+      : undefined;
+  }
+
+  /** An engine of any kind, for its health check. */
+  async getChecked(engineId: string): Promise<CheckedEngine | undefined> {
+    const engine = await this.#engine(engineId);
+    return engine === undefined
+      ? undefined
+      : { engine, client: this.#clientOf(engine.kind, engine) };
+  }
+
+  /** The client of a `rivulet` engine's descriptor. */
+  clientFor(engine: Target): ServerGoClient {
+    return this.#clientOf('rivulet', engine);
+  }
+
   /**
-   * A client for a descriptor, reused while its transport and address are
+   * A client for a descriptor, reused while its kind, transport and address are
    * unchanged. When they change, the last health result was about the old
    * address, so the engine's health goes back to unknown (`lastSeen` is kept)
    * until the next check: a replaced engine isn't refused as offline.
    */
-  clientFor(engine: Pick<EngineDescriptor, 'id' | 'transport' | 'address'>): ServerGoClient {
-    const fingerprint = `${engine.transport}|${engine.address ?? ''}`;
+  #clientOf<K extends EngineKind>(kind: K, engine: Target): Clients[K] {
+    const fingerprint = `${kind}|${engine.transport}|${engine.address ?? ''}`;
     const cached = this.#clients.get(engine.id);
-    if (cached?.fingerprint === fingerprint) return cached.client;
+    // The fingerprint names the kind.
+    if (cached?.fingerprint === fingerprint) return cached.client as Clients[K];
     const health = this.#health.get(engine.id);
     if (cached !== undefined && health !== undefined) {
       this.#health.set(engine.id, { online: false, lastSeen: health.lastSeen });
     }
-    const client = createServerGoClient({
+    const options = {
       engineId: engine.id,
       transport: this.#observed(engine.id, this.#factory(engine)),
       timeouts: this.#timeouts,
       selfBase: engineSelfBase(engine.address),
-    });
-    this.#clients.set(engine.id, { fingerprint, client });
-    return client;
+    };
+    const made: CachedClient =
+      kind === 'stremio'
+        ? { fingerprint, kind, client: createStremioClient(options) }
+        : { fingerprint, kind: 'rivulet', client: createServerGoClient(options) };
+    this.#clients.set(engine.id, made);
+    return made.client as Clients[K];
   }
 
   /**

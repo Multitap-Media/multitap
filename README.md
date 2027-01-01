@@ -96,8 +96,14 @@ other app. It's the API contract that matters.
 - CORS, optional built-in TLS and absolute media URLs, so Multitap needs no reverse
   proxy.
 
-Not built yet: direct play and remux of a source that isn't live
-(`delivery: 'direct' | 'remux'` gets `501`). Known
+- Remux: the video is copied as it is and only the audio is converted. A session
+  create that says what its `player` can play gets it when the source allows,
+  and a transcode otherwise; `delivery: 'remux'` insists on it. It needs
+  [Stremio's server](#remux-a-second-engine) as a second engine.
+
+Not built yet: direct play of a source that isn't live (`delivery: 'direct'`
+gets `501`).
+Known
 limits found with real engines and addons (a bad probe cached by the engine,
 anime ids that no stream addon accepts), the untested standalone TLS routes and
 everything else outstanding are in [ROADMAP.md](ROADMAP.md).
@@ -157,7 +163,7 @@ Multitap plays through a streaming engine: a separate server that adds torrents,
 fetches HTTP sources and transcodes them to HLS. Multitap isn't tied to one engine.
 It's developed and tested with [Rivulet Engine](https://github.com/rivulet-kodi/rivulet-engine)
 (named stremio-server-go before v0.26.0), v0.18.1 or later (or `main`), so far the only
-engine tested, and the settings below are that engine's. Another engine has to serve the same endpoints the same way
+one tested for transcoding, and the settings below are that engine's. Another engine has to serve the same endpoints the same way
 ([what Multitap uses](knowledge/architecture/engine-endpoints-core-uses.md)).
 Multitap detects the optional engine features at runtime.
 
@@ -231,6 +237,42 @@ or add `"proxyPassword": "…"` to the `PUT /v1/admin/engines/main` body. A `PUT
 without the field keeps the stored password, `""` or `null` clears it, and
 responses show only `proxyPasswordSet`. It applies to the next engine request;
 no restart.
+
+#### Remux: a second engine
+
+Optional, for remux. The engine is
+[Stremio's streaming server](https://github.com/Stremio/server-docker), version
+4.25.0 or later. It is closed source, and Multitap doesn't ship it.
+**[docs/stremio-engine.md](docs/stremio-engine.md)** sets it up safely with
+Docker, on Linux or on Windows. Then add it as a second engine:
+
+```bash
+curl -X PUT localhost:8080/v1/admin/engines/copier -H "Authorization: Bearer $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{
+    "name": "Copier", "kind": "stremio", "transport": "lan", "address": "http://127.0.0.1:11480",
+    "capabilities": { "hwaccel": "none", "liveMaxHeight": 2160, "preparedMaxHeight": 2160,
+      "tonemap": false, "sessionOverrides": false, "liveConcurrency": 1, "prepareConcurrency": 0 }
+  }'
+```
+
+- **Keep its port closed to everyone but Multitap.** It has no authentication,
+  listens on every interface, and fetches any address it is given. Multitap
+  refuses sources on private hosts, but can't see where a redirect leads.
+- **Don't keep its console output:** it prints every source URL, debrid links
+  included.
+- **`liveConcurrency`** is how many viewers it remuxes for at once. Its own
+  setting is 1, and one more would end another: raise `transcodeConcurrency`
+  first (`POST /settings` on the server), then this.
+- **The address's port must be the one it listens on,** as for the first engine.
+  It has no setting for it and wants 11470, as Rivulet Engine does; on Windows
+  the two can end up sharing it. The guide gives it its own.
+
+Each viewer of a session takes one of those sessions on the engine, so
+`liveConcurrency` is the number of people who can watch copied films at once. For
+several people, send a `player` that all their players match, or leave it out for
+a transcode. With
+`delivery: 'remux'`, what can't be copied fails with `delivery-unavailable`.
+([The design](knowledge/architecture/remux-engine.md).)
 
 ### 2. API keys
 

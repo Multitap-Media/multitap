@@ -3,6 +3,7 @@ import type { Config } from '../config.ts';
 import { EngineSessionNotFoundError } from '../engines/engine-module.ts';
 import { LIVE_FILE } from '../engines/live.ts';
 import type { EngineModule } from '../engines/module.ts';
+import { remuxFileKind } from '../engines/remux.ts';
 import { EngineTransportError } from '../engines/transport.ts';
 import { allowlistCors } from '../http/cors.ts';
 import { notFoundResponse } from '../http/problem.ts';
@@ -54,7 +55,7 @@ const MEDIA_PATH = /^\/media\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\/
 type FileKind = 'playlist' | 'segment' | 'subtitle';
 
 const kindOf = (file: string): FileKind =>
-  file.endsWith('.ts') ? 'segment' : file.endsWith('.vtt') ? 'subtitle' : 'playlist';
+  /\.(?:ts|m4s|mp4)$/.test(file) ? 'segment' : file.endsWith('.vtt') ? 'subtitle' : 'playlist';
 
 const DEFAULT_TYPES: Record<FileKind, string> = {
   playlist: 'application/vnd.apple.mpegurl',
@@ -165,6 +166,10 @@ class KnownGood {
  * engine's HLS proxy, a single `Range` included (`206`), are cancelled when
  * the viewer leaves (nothing is transcoded), and don't count as engine load.
  *
+ * A remux session (okf:architecture/remux-engine) has names of its own
+ * (`video0/segment1.m4s`, {@link remuxFileKind}), served to no other session.
+ * Its requests end with their viewer too, but count as engine load.
+ *
  * Logging at `info` names the session id and subject, never the path or the
  * token (okf:architecture/secrets-policy); the path is logged at `debug` only.
  */
@@ -241,7 +246,8 @@ async function serveMedia(
   if (token === undefined || file === undefined) return done(notFoundResponse(c), 'bad-path');
   const subtitle = EXT_SUBTITLE.exec(file);
   const liveFile = subtitle === null && LIVE_FILE.test(file);
-  if (subtitle === null && !liveFile && !ENGINE_FILE.test(file)) {
+  const remuxFile = subtitle === null && remuxFileKind(file) !== undefined;
+  if (subtitle === null && !liveFile && !remuxFile && !ENGINE_FILE.test(file)) {
     return done(notFoundResponse(c), 'not-allowed');
   }
   const kind: FileKind = liveFile && !file.endsWith('.m3u8') ? 'segment' : kindOf(file);
@@ -270,6 +276,7 @@ async function serveMedia(
   if (target.kind === 'not-found') return done(notFoundResponse(c), 'unknown-session');
   // A live session's files are proxied, not transcoded: no engine load.
   const live = target.session.live;
+  const remux = target.session.delivery === 'remux';
   void services.sessions.touch(sid, kind === 'segment' && !live ? 'segment' : 'read');
   // A sealed live name says nothing and never repeats: telemetry gets its kind.
   const seen = subtitle !== null ? 'ext/sub' : liveFile ? `live/${kind}` : file;
@@ -309,19 +316,26 @@ async function serveMedia(
 
   if (target.kind === 'not-ready') return done(notFoundResponse(c), 'not-ready');
   if (liveFile && !live) return done(notFoundResponse(c), 'not-live');
+  // Each delivery has its own names; only the master's is shared.
+  if (remux ? !remuxFile : !liveFile && !ENGINE_FILE.test(file)) {
+    return done(notFoundResponse(c), 'not-in-delivery');
+  }
 
   // Segments ignore the viewer's disconnect (okf:architecture/media-gateway-proxy): the engine kills a
   // transcode whose request goes away, and other viewers may be waiting on it.
-  // A live session's are only proxied, so they end with their viewer.
+  // A live session's are only proxied, so they end with their viewer. So do a
+  // remux session's: each viewer has their own on the engine, which works on
+  // one position (okf:architecture/remux-engine).
   const segment = kind === 'segment';
-  const detach = segment && !live;
+  const detach = segment && !live && !remux;
   const viewerSignal = c.req.raw.signal;
   const rangeHeader = live && segment ? c.req.header('range') : undefined;
   const range = rangeHeader !== undefined && BYTE_RANGE.test(rangeHeader) ? rangeHeader : undefined;
   const fetchFile = (signal: AbortSignal | undefined) =>
-    range === undefined
-      ? services.engines.fetchMedia(target.handle, file, signal)
-      : services.engines.fetchMedia(target.handle, file, signal, { range });
+    services.engines.fetchMedia(target.handle, file, signal, {
+      viewer: sub,
+      ...(range === undefined ? {} : { range }),
+    });
   let upstream: Response;
   try {
     upstream = await fetchFile(detach ? undefined : viewerSignal);
@@ -331,7 +345,9 @@ async function serveMedia(
     // (okf:process/upstream-engine-asks), so a 404 is retried only for a session that has served segments.
     const status = upstream.status;
     const retry =
-      status === 502 || status === 504 || (status === 404 && !live && servedSegments.has(sid));
+      status === 502 ||
+      status === 504 ||
+      (status === 404 && !live && !remux && servedSegments.has(sid));
     if (segment && retry && !viewerSignal.aborted) {
       await upstream.body?.cancel().catch(() => undefined);
       logger.info(

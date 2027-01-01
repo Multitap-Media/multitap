@@ -102,13 +102,17 @@ describe('/v1/sessions', () => {
     ]) {
       expect((await call('POST', '/v1/sessions', bad)).status).toBe(400);
     }
-    for (const extra of [{ delivery: 'direct' }, { delivery: 'remux' }]) {
+    // The only engine transcodes, so it can't remux.
+    for (const [delivery, status] of [
+      ['direct', 501],
+      ['remux', 400],
+    ] as const) {
       const res = await call('POST', '/v1/sessions', {
         item: MOVIE,
         source: { auto: true },
-        ...extra,
+        delivery,
       });
-      expect(res.status).toBe(501);
+      expect(res.status).toBe(status);
       expect(res.type).toBe(PROBLEM_CONTENT_TYPE);
     }
     const deadline = await call('POST', '/v1/sessions', {

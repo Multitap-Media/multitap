@@ -17,10 +17,12 @@ import { createApiKey, type ApiKeyScope } from '../src/auth/keys.ts';
 import { loadConfig, type Config } from '../src/config.ts';
 import type { Db } from '../src/db/index.ts';
 import { ServerGoEngineModule } from '../src/engines/engine-module.ts';
-import { defaultEngineId, getEngine, putEngine } from '../src/engines/index.ts';
+import { defaultEngineId, getEngine, listEngineViews, putEngine } from '../src/engines/index.ts';
 import { HOME_ENGINE, PUBLIC_DNS_GUARD } from './engine-fixture.ts';
 import { createLanTransport } from '../src/engines/lan-transport.ts';
 import { EngineRegistry } from '../src/engines/registry.ts';
+import { EngineRouter } from '../src/engines/router.ts';
+import { StremioEngineModule } from '../src/engines/stremio-module.ts';
 import type { EngineTransport } from '../src/engines/transport.ts';
 import { MemoryEventBus } from '../src/events/memory-bus.ts';
 import { createApp, type AppDeps } from '../src/http/app.ts';
@@ -33,6 +35,7 @@ import { SessionService, type AutoSources } from '../src/sessions/service.ts';
 import { SqliteSessionRepository } from '../src/sessions/sqlite-repository.ts';
 import { SubtitleService } from '../src/subtitles/index.ts';
 import { FakeEngine, type FakeEngineOptions } from './fakes/engine.ts';
+import type { FakeStremio } from './fakes/stremio.ts';
 import { manualClock, memoryLogger, migratedMemoryDb } from './helpers.ts';
 
 export const MOVIE = { type: 'movie', id: 'tt0000001' } as const;
@@ -54,6 +57,9 @@ export interface RigOptions {
   realEngine?: boolean;
   /** Wraps the engine transport (to fail or stall chosen requests). */
   transport?: (inner: EngineTransport) => EngineTransport;
+  logLevel?: 'debug' | 'info';
+  /** Engines of kind `stremio` to add beside `home`, by id. */
+  stremio?: Record<string, FakeStremio>;
 }
 
 export interface Rig {
@@ -66,6 +72,8 @@ export interface Rig {
   events: MultitapEvent[];
   repo: SqliteSessionRepository;
   module: ServerGoEngineModule;
+  /** Every engine's module, as Multitap itself uses them. */
+  engines: EngineRouter;
   registry: EngineRegistry;
   service: SessionService;
   metrics: MetricsRegistry;
@@ -103,7 +111,7 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
     },
     ...options.fake,
   });
-  const log = memoryLogger('info');
+  const log = memoryLogger(options.logLevel ?? 'info');
   const clock = manualClock();
   const config = loadConfig({
     NODE_ENV: 'test',
@@ -116,7 +124,8 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
   const registry = new EngineRegistry({
     db,
     timeouts: { control: 2_000, prepare: 2_000, media: 2_000 },
-    transportFactory: () =>
+    transportFactory: ({ id }) =>
+      options.stremio?.[id]?.transport(id) ??
       (options.transport ?? ((inner) => inner))(
         engineBase === undefined
           ? fake.transport('home')
@@ -133,6 +142,29 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
     liveSecret: config.media.tokenSecret,
     warmSegments: 0,
     busyRetryMaxMs: 0,
+  });
+  for (const id of Object.keys(options.stremio ?? {})) {
+    await putEngine(db, id, {
+      ...HOME_ENGINE,
+      kind: 'stremio',
+      deliveries: ['remux'],
+      address: 'http://copier.test:11470',
+      capabilities: { ...HOME_ENGINE.capabilities, liveMaxHeight: 2160 },
+    });
+  }
+  const engines = new EngineRouter({
+    kindOf: async (id) => (await getEngine(db, id))?.kind,
+    modules: {
+      rivulet: module,
+      stremio: new StremioEngineModule({
+        db,
+        registry,
+        logger: log.logger,
+        clock,
+        ids,
+        privateHosts: PUBLIC_DNS_GUARD,
+      }),
+    },
   });
   const streams = new StreamStore({ clock });
   const events: MultitapEvent[] = [];
@@ -152,7 +184,8 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
   const autoSources: AutoSources = () => Promise.resolve(rig.autoList);
   const service = new SessionService({
     repo,
-    engines: module,
+    engines,
+    listEngines: () => listEngineViews(db, registry),
     getEngine: (id) => getEngine(db, id),
     defaultEngine: () => defaultEngineId(db, config.selection.defaultEngine),
     streams,
@@ -242,7 +275,7 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
     (await createApiKey(db, { scope, label: `test ${scope}` }, clock)).key;
   const settle = async () => {
     await service.idle();
-    await module.idle();
+    await engines.idle();
   };
 
   return Object.assign(rig, {
@@ -255,6 +288,7 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
     events,
     repo,
     module,
+    engines,
     registry,
     service,
     metrics,

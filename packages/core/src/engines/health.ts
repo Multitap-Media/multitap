@@ -1,6 +1,6 @@
 /**
- * Per-engine health checks (phase 2 step 2): `GET /metrics` on every engine
- * with an address, every `MULTITAP_ENGINE_HEALTH_INTERVAL_MS` while it answers, and
+ * Per-engine health checks (phase 2 step 2): `GET /metrics` (`/heartbeat` for
+ * kind `stremio`) on every engine with an address, every `MULTITAP_ENGINE_HEALTH_INTERVAL_MS` while it answers, and
  * with exponential backoff up to `MULTITAP_ENGINE_HEALTH_MAX_BACKOFF_MS` while it
  * doesn't; a changed address or transport is checked at the next engine-list
  * sync (every interval), without the backoff. A success sets `online` and
@@ -81,7 +81,7 @@ interface EngineLoop {
   timer: unknown;
   failures: number;
   running: boolean;
-  /** `transport|address` as last listed; a change restarts the loop at once, without backoff. */
+  /** `kind|transport|address` as last listed; a change restarts the loop at once, without backoff. */
   target: string;
   /** A re-check after an answer is scheduled and hasn't started yet. */
   recheckDue: boolean;
@@ -93,8 +93,8 @@ interface EngineLoop {
   current: Promise<boolean> | undefined;
 }
 
-const targetOf = (engine: Pick<EngineDescriptor, 'transport' | 'address'>): string =>
-  `${engine.transport}|${engine.address ?? ''}`;
+const targetOf = (engine: Pick<EngineDescriptor, 'kind' | 'transport' | 'address'>): string =>
+  `${engine.kind}|${engine.transport}|${engine.address ?? ''}`;
 
 /**
  * The port an engine address reaches (explicit, else the scheme's), when it
@@ -212,7 +212,7 @@ export class EngineHealthMonitor {
   /** Checks one engine now (also used by tests). Returns whether it answered. */
   async check(engineId: string): Promise<boolean> {
     const { registry, logger, clock, db } = this.#o;
-    const entry = await registry.get(engineId);
+    const entry = await registry.getChecked(engineId);
     if (entry === undefined) return false;
     let ok = false;
     let reason: string | undefined;
@@ -220,16 +220,9 @@ export class EngineHealthMonitor {
       reason = 'no address';
     } else {
       try {
-        const res = await entry.client.transport.request('/metrics', {
-          timeoutMs: this.#o.timeoutMs,
-        });
-        try {
-          await res.body?.cancel();
-        } catch {
-          // Already closed.
-        }
-        ok = res.status === 200;
-        if (!ok) reason = `status ${String(res.status)}`;
+        const status = await entry.client.checkHealth(this.#o.timeoutMs);
+        ok = status === 200;
+        if (!ok) reason = `status ${String(status)}`;
       } catch (err) {
         reason = err instanceof EngineTransportError ? err.code : 'error';
       }
@@ -269,7 +262,7 @@ export class EngineHealthMonitor {
     }
     // A check in flight when its engine was deleted must not bring back the
     // gauge the delete route removed: report it only while the engine exists.
-    if (this.#o.metrics !== undefined && (await registry.get(engineId)) !== undefined) {
+    if (this.#o.metrics !== undefined && (await registry.getChecked(engineId)) !== undefined) {
       this.#o.metrics.updateEngineHealth(engineId, ok);
     }
     return ok;

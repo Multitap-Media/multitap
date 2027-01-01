@@ -8,8 +8,10 @@ import { DB_FILE, migrateToLatest, openDatabase, type Db } from './db/index.ts';
 import { lockDataDir, type DataDirLock } from './db/instance-lock.ts';
 import { ServerGoEngineModule, engineModuleConfig } from './engines/engine-module.ts';
 import { EngineHealthMonitor } from './engines/health.ts';
-import { checkEngines, defaultEngineId, getEngine } from './engines/index.ts';
+import { checkEngines, defaultEngineId, getEngine, listEngineViews } from './engines/index.ts';
 import { EngineRegistry } from './engines/registry.ts';
+import { EngineRouter } from './engines/router.ts';
+import { StremioEngineModule } from './engines/stremio-module.ts';
 import { createMediaApp } from './gateway/app.ts';
 import { createGatewayServices } from './gateway/services.ts';
 import { MemoryEventBus } from './events/memory-bus.ts';
@@ -159,16 +161,31 @@ async function startLocked(
     bus: events,
     metrics,
   });
-  const engineModule = new ServerGoEngineModule({
-    db,
-    registry: engineRegistry,
-    logger,
-    clock,
-    ids,
-    ...engineModuleConfig(config),
-    // Live child paths are sealed with the token secret: they last as long as tokens do.
-    liveSecret: config.media.tokenSecret,
-    privateHosts: addons.guard,
+  const engineModule = new EngineRouter({
+    kindOf: async (id) => (await getEngine(db, id))?.kind,
+    modules: {
+      rivulet: new ServerGoEngineModule({
+        db,
+        registry: engineRegistry,
+        logger,
+        clock,
+        ids,
+        ...engineModuleConfig(config),
+        // Live child paths are sealed with the token secret: they last as long as tokens do.
+        liveSecret: config.media.tokenSecret,
+        privateHosts: addons.guard,
+      }),
+      stremio: new StremioEngineModule({
+        db,
+        registry: engineRegistry,
+        logger,
+        clock,
+        ids,
+        releaseRetryBaseMs: config.sessions.sweepIntervalMs,
+        releaseRetryMaxMs: config.engines.healthMaxBackoffMs,
+        privateHosts: addons.guard,
+      }),
+    },
   });
   // Aborted by close(): ends open /v1/events streams (okf:architecture/core-events-sse).
   const shutdown = new AbortController();
@@ -196,6 +213,7 @@ async function startLocked(
     engines: engineModule,
     getEngine: (id) => getEngine(db, id),
     defaultEngine: () => defaultEngineId(db, config.selection.defaultEngine),
+    listEngines: () => listEngineViews(db, engineRegistry),
     streams,
     autoSources: autoSourcesFor(appDeps),
     config,

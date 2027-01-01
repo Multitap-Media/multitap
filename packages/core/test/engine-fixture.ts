@@ -22,6 +22,8 @@ export const HOME_ENGINE: EngineDescriptor = {
     prepareConcurrency: 1,
   },
   localAddon: false,
+  kind: 'rivulet',
+  deliveries: ['transcode'],
 };
 
 /** Adds {@link HOME_ENGINE}, with no address. */

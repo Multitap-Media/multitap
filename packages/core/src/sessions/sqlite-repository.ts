@@ -177,6 +177,7 @@ export class SqliteSessionRepository implements SessionRepository {
         binge_group: chosen.bingeGroup,
         // A live source isn't transcoded: the engine only proxies it (okf:concept/delivery-modes).
         ...(chosen.live === true ? { live: 1, delivery: 'direct' as const } : {}),
+        ...(chosen.remux === true ? { delivery: 'remux' as const } : {}),
         updated_at: now,
       })
       .where('id', '=', id)

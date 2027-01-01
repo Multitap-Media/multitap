@@ -36,9 +36,10 @@ GET    /v1/subtitles/:type/:videoId?videoHash=&videoSize=&filename=
                                                                  addon subtitles, served as WebVTT; the optional file hints go to the addons as extras
 GET    /v1/subtitles/file/:file?offsetMs=                        one subtitle file as WebVTT, for server-side clients (session tracks use the media token)
 
-POST   /v1/sessions        { key?, item, source: {key} | {auto: true}, engine?, delivery?, mode?, highRes?, quality?, readyBy?, retainUntil?, preferredLanguage?, audioLanguage?, profileId? }
+POST   /v1/sessions        { key?, item, source: {key} | {auto: true}, engine?, delivery?, mode?, highRes?, quality?, player?, readyBy?, retainUntil?, preferredLanguage?, audioLanguage?, profileId? }
                                                                  → 201 PlaybackSession, status 'resolving'; 200 for an existing one (idempotent by key, okf:architecture/playback-session)
-                           delivery: 'auto' (default) | 'direct' | 'remux' | 'transcode' (okf:concept/delivery-modes); `player` (what the client can play) comes with direct play, not built
+                           delivery: 'auto' (default) | 'direct' | 'remux' | 'transcode' (okf:concept/delivery-modes)
+                           player: what the client can play; so far only logged with the delivery it would get (okf:concept/delivery-modes)
                            preferredLanguage / audioLanguage: per-request audio language and the start track (okf:architecture/library-and-profiles, okf:architecture/rendition-and-bandwidth)
 GET    /v1/sessions/:id                                          PlaybackSession (counts as access, okf:architecture/engine-retention)
 PATCH  /v1/sessions/:id    { readyBy?, retainUntil? }            retainUntil: null clears it
@@ -95,10 +96,11 @@ view of sessions and prepare jobs isn't built yet.
 
 - **Delivery** ([[concept/delivery-modes]]): the session's `delivery` says how its media is served.
   With `auto` core picks from the `player` capabilities, and without them it
-  transcodes. Until direct play and remux are built, asking for them returns
-  `501`.
-- `mediaPath` is `/media/{token}/master.m3u8` for a transcode session, and
-  `/media/{token}/stream` for direct play or remux. With `MULTITAP_MEDIA_PUBLIC_BASE` set
+  transcodes. It picks a remux when an engine has
+  it and can copy the source ([[architecture/remux-engine]]), else a transcode;
+  `direct` returns `501`.
+- `mediaPath` is `/media/{token}/master.m3u8` for a transcode or remux session, and
+  `/media/{token}/stream` for direct play. With `MULTITAP_MEDIA_PUBLIC_BASE` set
   (required whenever the media listener is public) the response also carries
   the absolute `mediaUrl`, which is what cross-origin players use.
 - **As built in phase 1:** `/openapi.json` needs a `client` key (no landing page);
@@ -112,8 +114,8 @@ view of sessions and prepare jobs isn't built yet.
   documented path wins: `/v1/sessions/{id}/tokens/revoke-all` is not
   `…/tokens/{subject}`, so `revoke-all` can't be used as a subject. Session
   create answers `409` for an expired or unknown candidate key, `422` for a key
-  from another item's source list, `400` for an unknown engine, and `501` for
-  what isn't built (`mode: 'full'`, `readyBy`, `direct`, `remux`); a released
+  from another item's source list, `400` for an unknown engine or one without the
+  delivery asked for, and `501` for what isn't built (`direct`); a released
   session answers `410` to `PATCH`, minting and its subtitle list. A cross-origin
   `/v1` caller may also send `Last-Event-ID`, so a fetch-based SSE client can
   resume.

@@ -8,6 +8,20 @@ export type EngineTransport = (typeof ENGINE_TRANSPORTS)[number];
 export const HWACCELS = ['qsv', 'nvenc', 'vaapi', 'none'] as const;
 export type Hwaccel = (typeof HWACCELS)[number];
 
+/**
+ * The API an engine speaks (okf:architecture/remux-engine): `rivulet` is Rivulet
+ * Engine's, `stremio` that of Stremio's own server, or a wrapper with its API.
+ */
+export const ENGINE_KINDS = ['rivulet', 'stremio'] as const;
+export type EngineKind = (typeof ENGINE_KINDS)[number];
+
+/**
+ * How a session's media reaches players (okf:concept/delivery-modes). Built: `transcode`, `remux`, and
+ * `direct` for a live source only (the engine's HLS proxy).
+ */
+export const DELIVERIES = ['direct', 'remux', 'transcode'] as const;
+export type Delivery = (typeof DELIVERIES)[number];
+
 /** Lowercase letters, digits and dashes; starts with a letter or digit. */
 export const ENGINE_ID_PATTERN = '^[a-z0-9][a-z0-9-]{0,62}$';
 
@@ -28,7 +42,7 @@ export const EngineCapabilitiesSchema = z
     }),
     liveConcurrency: concurrency.meta({
       description:
-        "Live sessions the engine transcodes at once without stalling. Multitap warns (or, with `MULTITAP_ENGINE_ADMISSION=reject`, refuses) a new session when the engine's resolving and recently playing sessions already reach it.",
+        "Live sessions the engine transcodes at once without stalling. For kind `stremio`, the sessions it remuxes at once: a hard limit, and never more than its own `transcodeConcurrency` setting (1 unless raised). Multitap warns (or, with `MULTITAP_ENGINE_ADMISSION=reject`, refuses) a new session when the engine's resolving and recently playing sessions already reach it.",
       example: 2,
     }),
     prepareConcurrency: concurrency.meta({ example: 1 }),
@@ -55,6 +69,11 @@ export const EngineDescriptorSchema = z
   .object({
     id: z.string().regex(new RegExp(ENGINE_ID_PATTERN)).meta({ example: 'home' }),
     ...engineFields,
+    kind: z.enum(ENGINE_KINDS).meta({ description: 'The API the engine speaks.' }),
+    deliveries: z.array(z.enum(DELIVERIES)).meta({
+      description: 'What Multitap may have the engine produce.',
+      example: ['transcode'],
+    }),
     online: z.boolean().optional().meta({
       description:
         "The engine answered Multitap's last health check. False before the first check. Read-only.",
@@ -79,6 +98,20 @@ export const EngineInputSchema = z
   .object({
     ...engineFields,
     localAddon: engineFields.localAddon.optional(),
+    kind: z.enum(ENGINE_KINDS).optional().meta({
+      description:
+        "The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio` is the API of Stremio's own server, 4.25.0 or later, which copies video for a `remux` and plays nothing else.",
+    }),
+    deliveries: z
+      .array(z.enum(DELIVERIES))
+      .min(1)
+      .max(DELIVERIES.length)
+      .optional()
+      .meta({
+        description:
+          'What Multitap may have the engine produce. Omitted: everything built for its kind: `transcode` for `rivulet`, `remux` for `stremio`. A delivery its kind lacks gets `400`.',
+        example: ['transcode'],
+      }),
     proxyPassword: text({ max: MAX_PROXY_PASSWORD_LENGTH }).nullable().optional().meta({
       description:
         "Write-only secret: the engine's `RIVULET_PROXY_PASSWORD` (`STREMIO_PROXY_PASSWORD` on Rivulet Engine v0.26.0 and earlier), sent as `api_password` on the `/proxy/stream` URLs Multitap builds (sources with `proxyHeaders`). Omitted keeps the stored value; an empty string or null clears it. Never returned: responses carry only `proxyPasswordSet`.",

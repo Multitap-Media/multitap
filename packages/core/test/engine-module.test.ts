@@ -884,6 +884,18 @@ describe('release', () => {
     expect(rows[0]?.release_pending_since).not.toBeNull();
   });
 
+  it('leaves the pending releases of another engine kind to its module', async () => {
+    const { db, module, prepare, registry } = await setup({ warmSegments: 0 });
+    const result = await prepare({ url: MOVIE });
+    if (!result.ok) throw new Error('prepare failed');
+    registry.recordHealth('home', { online: false, lastSeen: null, checkedAt: 1 });
+    await expect(module.release(result.handle)).rejects.toThrow(/pending/);
+    expect(await module.retryReleases()).toEqual({ released: 0, pending: 1 });
+    await db.updateTable('engines').set({ kind: 'stremio' }).execute();
+    expect(await module.retryReleases()).toEqual({ released: 0, pending: 0 });
+    expect(await db.selectFrom('engine_sessions').select('sid').execute()).toHaveLength(1);
+  });
+
   it('retries a pending release with backoff until the engine deletes it', async () => {
     const { db, fake, module, prepare, clock, registry } = await setup();
     const result = await prepare({ url: MOVIE });

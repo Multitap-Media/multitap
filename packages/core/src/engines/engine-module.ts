@@ -34,7 +34,6 @@ import {
   type PrivateHostGuard,
 } from '@multitap/addon-protocol';
 import type { Db } from '../db/index.ts';
-import { sql } from 'kysely';
 import type { Clock } from '../lib/clock.ts';
 import type { IdGenerator } from '../lib/ids.ts';
 import type { Logger } from '../log.ts';
@@ -44,6 +43,7 @@ import type {
   EnginePrepareResult,
   PrepareRequest,
   PrepareResult,
+  SourceFacts,
   UnplayableEngineReason,
 } from './module.ts';
 import {
@@ -57,6 +57,7 @@ import {
   type LiveTarget,
 } from './live.ts';
 import type { EngineEntry, EngineRegistry } from './registry.ts';
+import { EngineReleases } from './releases.ts';
 import {
   normalizeQuality,
   planStream,
@@ -163,14 +164,14 @@ const fail = (reason: UnplayableEngineReason, retryable: boolean): Failure => ({
 });
 
 /** Non-secret engine detail for the `stream unplayable` log line. */
-interface EngineDetail {
+export interface EngineDetail {
   engineStatus?: number;
   engineError?: string;
   /** A request that got no answer: `timeout` or `network`. */
   transportError?: string;
 }
 
-function detailOf(err: unknown): EngineDetail {
+export function detailOf(err: unknown): EngineDetail {
   if (err instanceof EngineTransportError) return { transportError: err.code };
   if (!(err instanceof ServerGoError)) return {};
   const out: EngineDetail = {};
@@ -217,7 +218,7 @@ export function pointsAtEngine(url: string, engineAddress: string | null): boole
   return bytes.slice(0, 15).every((b) => b === 0) && (bytes[15] ?? 0) <= 1;
 }
 
-function isAbort(err: unknown, signal: AbortSignal | undefined): boolean {
+export function isAbort(err: unknown, signal: AbortSignal | undefined): boolean {
   return (
     signal?.aborted === true ||
     (err instanceof EngineTransportError && err.code === 'aborted') ||
@@ -353,6 +354,24 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
   };
 }
 
+/** The probe as {@link SourceFacts}; `videoSize` is the file's size as the addon gave it. */
+export function sourceFacts(probe: ProbeResult, videoSize?: number): SourceFacts {
+  const facts: SourceFacts = { tracks: tracksOf(probe) };
+  if (probe.formatName !== undefined) facts.formatName = probe.formatName;
+  const video = videoOf(probe);
+  if (video !== undefined) {
+    facts.video = { codec: video.codec };
+    if (video.height !== undefined) facts.video.height = video.height;
+    if (video.profile !== undefined) facts.video.profile = video.profile;
+    if (video.bitDepth !== undefined) facts.video.bitDepth = video.bitDepth;
+    if (video.hdr !== undefined) facts.video.hdr = video.hdr.toLowerCase();
+  }
+  if (videoSize !== undefined && videoSize > 0 && probe.durationSec > 0) {
+    facts.bitrate = Math.round((videoSize * 8) / probe.durationSec);
+  }
+  return facts;
+}
+
 /** Variant and default-audio rendition URIs from a server-go master playlist. */
 export function warmPlaylists(master: string): string[] {
   const uris: string[] = [];
@@ -406,8 +425,7 @@ export class ServerGoEngineModule implements EngineModule {
   readonly #o: EngineModuleOptions;
   readonly #warmSegments: number;
   readonly #statsRefreshMs: number;
-  readonly #retryBaseMs: number;
-  readonly #retryMaxMs: number;
+  readonly #releases: EngineReleases;
   readonly #busyRetryMaxMs: number;
   readonly #sessions = new Map<string, SessionState>();
   /** Prepares in flight by identity, with the signal of the caller that started each. */
@@ -427,8 +445,16 @@ export class ServerGoEngineModule implements EngineModule {
     this.#sealer = new LiveSealer(options.liveSecret);
     this.#warmSegments = options.warmSegments ?? 3;
     this.#statsRefreshMs = options.statsRefreshMs ?? 5_000;
-    this.#retryBaseMs = options.releaseRetryBaseMs ?? 60_000;
-    this.#retryMaxMs = Math.max(this.#retryBaseMs, options.releaseRetryMaxMs ?? 5 * 60_000);
+    this.#releases = new EngineReleases({
+      db: options.db,
+      registry: options.registry,
+      logger: options.logger,
+      clock: options.clock,
+      kind: 'rivulet',
+      deleteOnEngine: (handle) => this.#deleteOnEngine(handle),
+      retryBaseMs: options.releaseRetryBaseMs,
+      retryMaxMs: options.releaseRetryMaxMs,
+    });
     this.#busyRetryMaxMs = Math.max(0, options.busyRetryMaxMs ?? 10_000);
   }
 
@@ -853,6 +879,10 @@ export class ServerGoEngineModule implements EngineModule {
       );
       return failed(fail('too-short', false));
     }
+    // Typed as always there, but a stream that skipped the addon schema may lack it.
+    const hints = request.stream.behaviorHints as
+      PrepareRequest['stream']['behaviorHints'] | undefined;
+    request.onSource?.(sourceFacts(probe, hints?.videoSize));
     const info = mediaInfo(probe);
     if (full) {
       if (info.height !== undefined && info.height > engine.capabilities.preparedMaxHeight) {
@@ -1118,11 +1148,11 @@ export class ServerGoEngineModule implements EngineModule {
     this.#liveSources.delete(key);
     if (live) {
       // The engine holds nothing for a live session: there is only the row.
-      await this.#forgetRow(handle);
+      await this.#releases.forget(handle);
       return;
     }
     if (this.#o.registry.isOnline(handle.engineId) === false) {
-      await this.#markReleasePending(handle);
+      await this.#releases.markPending(handle);
       throw new EngineTransportError(
         handle.engineId,
         'network',
@@ -1132,10 +1162,10 @@ export class ServerGoEngineModule implements EngineModule {
     try {
       await this.#deleteOnEngine(handle);
     } catch (err) {
-      await this.#markReleasePending(handle);
+      await this.#releases.markPending(handle);
       throw err;
     }
-    await this.#forgetRow(handle);
+    await this.#releases.forget(handle);
   }
 
   /**
@@ -1145,39 +1175,8 @@ export class ServerGoEngineModule implements EngineModule {
    * `DELETE` and a removed engine. Returns how many ended and how many are
    * still pending.
    */
-  async retryReleases(): Promise<{ released: number; pending: number }> {
-    const { db, registry, logger, clock } = this.#o;
-    const due = await db
-      .selectFrom('engine_sessions')
-      .select(['engine_id', 'sid'])
-      .where('release_pending_since', 'is not', null)
-      .where('release_next_at', '<=', clock())
-      .orderBy('release_next_at')
-      .execute();
-    let released = 0;
-    for (const row of due) {
-      if (registry.isOnline(row.engine_id) === false) continue;
-      const handle: EngineHandle = { engineId: row.engine_id, sid: row.sid };
-      try {
-        await this.#deleteOnEngine(handle);
-      } catch (err) {
-        const attempts = await this.#markReleasePending(handle);
-        logger.debug(
-          { err, engineId: row.engine_id, sid: row.sid, attempts },
-          'engine release retry failed',
-        );
-        continue;
-      }
-      await this.#forgetRow(handle);
-      released += 1;
-      logger.info({ engineId: row.engine_id, sid: row.sid }, 'engine session released on retry');
-    }
-    const { pending } = await db
-      .selectFrom('engine_sessions')
-      .select((eb) => eb.fn.countAll<number>().as('pending'))
-      .where('release_pending_since', 'is not', null)
-      .executeTakeFirstOrThrow();
-    return { released, pending };
+  retryReleases(): Promise<{ released: number; pending: number }> {
+    return this.#releases.retry();
   }
 
   /** `DELETE /hlsv2/{sid}`; resolves once the engine has no such session (or can't delete). */
@@ -1199,40 +1198,6 @@ export class ServerGoEngineModule implements EngineModule {
         'engine session released',
       );
     }
-  }
-
-  /** Records a failed release attempt and schedules the next; returns the attempts so far. */
-  async #markReleasePending(handle: EngineHandle): Promise<number> {
-    const { db, clock } = this.#o;
-    const now = clock();
-    const row = await db
-      .selectFrom('engine_sessions')
-      .select('release_attempts')
-      .where('engine_id', '=', handle.engineId)
-      .where('sid', '=', handle.sid)
-      .executeTakeFirst();
-    if (row === undefined) return 0;
-    const attempts = row.release_attempts + 1;
-    const wait = Math.min(this.#retryBaseMs * 2 ** Math.min(attempts - 1, 30), this.#retryMaxMs);
-    await db
-      .updateTable('engine_sessions')
-      .set({
-        release_pending_since: sql<number>`coalesce(release_pending_since, ${now})`,
-        release_attempts: attempts,
-        release_next_at: now + wait,
-      })
-      .where('engine_id', '=', handle.engineId)
-      .where('sid', '=', handle.sid)
-      .execute();
-    return attempts;
-  }
-
-  async #forgetRow(handle: EngineHandle): Promise<void> {
-    await this.#o.db
-      .deleteFrom('engine_sessions')
-      .where('engine_id', '=', handle.engineId)
-      .where('sid', '=', handle.sid)
-      .execute();
   }
 
   /**
