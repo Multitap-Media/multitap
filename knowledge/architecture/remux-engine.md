@@ -125,10 +125,10 @@ Direct and remux share the failure reason `delivery-unavailable` (`failureReason
 Each is one pull request, except the first.
 
 1. **Finish the trial, no code in Multitap** (passed 2027-01-01, [[discovery/stremio-server-remux-trial]]): an HTTPS link, a torrent, `proxyHeaders`, 4K HDR, audio switching and subtitles on an iPhone with hls.js, two hours of playback. A real debrid link is still to be tried. Linux was, later that day: the nine real files came out the same (ffmpeg 8.0).
-2. **Engine kinds** (built 2027-01-01, unreleased): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before.
-3. **`player` and the choice function** (built 2027-01-01, unreleased), logged but not acted on ([[concept/delivery-modes]]). Shared with direct play, whose step 1 it replaces. It logs at `debug` what typical players would get, for a check on real use. 
-4. **Explicit `delivery: 'remux'`** (built 2027-01-01, unreleased): the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists). Run against the real v4.25.0 on Windows too: nine real files came out as in the trial, as did a torrent, and a generated clip played in Chromium with hls.js.
-5. **`auto` chooses remux** (built 2027-01-01, unreleased), with the fallback to a transcode. Run with the real server and nine real files, for a player with HEVC and one without: what can be copied was, the rest was transcoded (on a fake engine).
+2. **Engine kinds** (built 2027-01-01, in 0.2.6): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before.
+3. **`player` and the choice function** (built 2027-01-01, in 0.2.6), logged but not acted on ([[concept/delivery-modes]]). Shared with direct play, whose step 1 it replaces. It logs at `debug` what typical players would get, for a check on real use. 
+4. **Explicit `delivery: 'remux'`** (built 2027-01-01, in 0.2.6): the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists). Run against the real v4.25.0 on Windows too: nine real files came out as in the trial, as did a torrent, and a generated clip played in Chromium with hls.js.
+5. **`auto` chooses remux** (built 2027-01-01, in 0.2.6), with the fallback to a transcode. Run with the real server and nine real files, for a player with HEVC and one without: what can be copied was, the rest was transcoded (on a fake engine).
 6. **Deployment guide** (written 2027-01-01): `docs/stremio-engine.md`, for Docker, Linux and Windows. Its Docker setup, firewall rules and services are still to be run for real.
 
 Explicit direct play needs only step 2, so it can come at any point after that.

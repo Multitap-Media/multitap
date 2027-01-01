@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.2.6 (2027-01-01)
+
 ### Added
 
 - **Engines have a `kind` and `deliveries`.** `kind` is the API an engine
@@ -51,6 +53,12 @@ repository; their tags are not part of this repository's history.
   players share a session, send what all of them play; each viewer gets an
   engine session of their own, and counts for its limit. Multitap logs when a source
   could have played directly, which isn't built yet (okf:concept/delivery-modes).
+
+### Fixed
+
+- **The document states the size limit of a profile's `settings.client`:** 16384
+  bytes of JSON, for a patch and for the merged result. Over it
+  `PATCH /v1/profiles/{id}` answers 400 and stores nothing, as before.
 
 ## 0.2.5 (2026-12-30)
 
