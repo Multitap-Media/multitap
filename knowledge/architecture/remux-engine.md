@@ -4,10 +4,13 @@ title: "Engine kinds, and remux through Stremio's server (proposed)"
 description: "Proposed design: engines have a kind and declare the deliveries they can produce; one engine serves a session from source to output and Multitap only chooses it; the adapter for Stremio's server, its limits, the gateway changes, build order and open questions."
 tags: [engine, remux, stremio, adapter, delivery, architecture]
 generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:30Z" }
+code_refs:
+  - "packages/core/src/engines/kinds.ts"
+  - "packages/core/src/engines/router.ts"
 status: draft
 ---
 
-A proposal; nothing here is built. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
+A proposal, of which build step 2 (engine kinds) is built. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
 
 ## The idea
 
@@ -38,7 +41,7 @@ The session shows the engine it ended up on. Only engines that can transcode are
 
 `EngineModule` stays the interface that sessions and the gateway see. Behind it, one module per `kind`, and a small router that sends each call to the module of the handle's engine. `ServerGoEngineModule` becomes the `rivulet` module and barely changes. Classifying a stream (`planStream`) and its checks are shared.
 
-`engine_sessions` gains `output` (transcode, live, direct, remux), which replaces the `live` flag and covers direct play in the same migration, and the remux parameters (codecs, channels), so a session survives a restart of Multitap.
+With the first new delivery, `engine_sessions` gains `output` (transcode, live, direct, remux), which replaces the `live` flag, and the remux parameters (codecs, channels), so a session survives a restart of Multitap.
 
 The registry builds a client by `kind`. Health becomes a method of the client, because the two kinds answer different paths.
 
@@ -94,7 +97,7 @@ The rules are those of [[process/direct-play-plan]], with one more step for `aut
 Each is one pull request, except the first.
 
 1. **Finish the trial, no code in Multitap:** an HTTPS link, a torrent, `proxyHeaders`, 4K HDR on a screen, audio switching and subtitles on an iPhone, two hours without a break. It can run beside steps 2 and 3, and must pass before step 4.
-2. **Engine kinds:** the router, one module per kind, descriptor fields, migration, health by kind. With Rivulet alone nothing behaves differently, and existing tests pass untouched.
+2. **Engine kinds** (built 2027-01-01, unreleased): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before. Registering a `stremio` engine answers `501` until step 4. Trying other engines for a delivery comes with step 5.
 3. **`player` and the choice function,** logged but not acted on. Shared with direct play, whose step 1 it replaces.
 4. **Explicit `delivery: 'remux'`:** the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists).
 5. **`auto` chooses remux,** with the fallback to another engine.

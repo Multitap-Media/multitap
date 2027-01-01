@@ -1274,6 +1274,18 @@ export interface components {
             capabilities: components["schemas"]["EngineCapabilities"];
             /** @description The engine serves local content. */
             localAddon: boolean;
+            /**
+             * @description The API the engine speaks.
+             * @enum {string}
+             */
+            kind: "rivulet" | "stremio";
+            /**
+             * @description What Multitap may have the engine produce.
+             * @example [
+             *       "transcode"
+             *     ]
+             */
+            deliveries: ("direct" | "remux" | "transcode")[];
             /** @description The engine answered Multitap's last health check. False before the first check. Read-only. */
             online?: boolean;
             /**
@@ -1298,6 +1310,18 @@ export interface components {
             capabilities: components["schemas"]["EngineCapabilities"];
             /** @description The engine serves local content. */
             localAddon?: boolean;
+            /**
+             * @description The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio`, the API of Stremio's own server, isn't built yet and gets `501`.
+             * @enum {string}
+             */
+            kind?: "rivulet" | "stremio";
+            /**
+             * @description What Multitap may have the engine produce. Omitted: everything built for its kind, which is `transcode` for `rivulet`. A delivery its kind lacks gets `400`.
+             * @example [
+             *       "transcode"
+             *     ]
+             */
+            deliveries?: ("direct" | "remux" | "transcode")[];
             /** @description Write-only secret: the engine's `RIVULET_PROXY_PASSWORD` (`STREMIO_PROXY_PASSWORD` on Rivulet Engine v0.26.0 and earlier), sent as `api_password` on the `/proxy/stream` URLs Multitap builds (sources with `proxyHeaders`). Omitted keeps the stored value; an empty string or null clears it. Never returned: responses carry only `proxyPasswordSet`. */
             proxyPassword?: string | null;
         };
@@ -4058,6 +4082,15 @@ export interface operations {
             };
             /** @description Not found, or the API key is missing, invalid or revoked */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not built yet: `kind` `stremio` */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

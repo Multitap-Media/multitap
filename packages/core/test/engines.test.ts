@@ -29,6 +29,9 @@ const input: EngineInput = {
   localAddon: true,
 };
 
+/** What an engine registered without a kind is. */
+const RIVULET = { kind: 'rivulet', deliveries: ['transcode'] };
+
 describe('engine store', () => {
   it('starts with no engine, and the only one is the default', async () => {
     const db = await migratedMemoryDb();
@@ -67,7 +70,7 @@ describe('engine store', () => {
   it('creates, replaces, reads and deletes', async () => {
     const db = await migratedMemoryDb();
     expect(await putEngine(db, 'alex-pc', input)).toMatchObject({ created: true });
-    expect(await getEngine(db, 'alex-pc')).toEqual({ id: 'alex-pc', ...input });
+    expect(await getEngine(db, 'alex-pc')).toEqual({ id: 'alex-pc', ...input, ...RIVULET });
     const withoutLocal: EngineInput = { ...input };
     delete withoutLocal.localAddon;
     expect(await putEngine(db, 'alex-pc', { ...withoutLocal, name: 'Alex' })).toMatchObject({
@@ -78,6 +81,48 @@ describe('engine store', () => {
     expect(await deleteEngine(db, 'alex-pc')).toBe(true);
     expect(await deleteEngine(db, 'alex-pc')).toBe(false);
     expect(await getEngine(db, 'alex-pc')).toBeUndefined();
+  });
+});
+
+describe('engine kinds (okf:architecture/remux-engine)', () => {
+  it('an engine that cannot transcode is never the default', async () => {
+    const db = await migratedMemoryDb();
+    await putEngine(db, 'copier', { ...input, kind: 'stremio' });
+    await expect(defaultEngineId(db, undefined)).rejects.toThrow('PUT /v1/admin/engines/{id}');
+    await addHomeEngine(db);
+    // Still the only candidate, so clients that name no engine notice nothing.
+    expect(await defaultEngineId(db, undefined)).toBe('home');
+    const log = memoryLogger();
+    await checkEngines(db, undefined, log.logger);
+    expect(log.lines()).toEqual([]);
+    await checkEngines(db, 'copier', log.logger);
+    expect(log.lines().at(-1)).toMatchObject({ engineId: 'copier' });
+  });
+
+  it('PUT takes a kind and its deliveries, and refuses what is not built', async () => {
+    const t = await testApp();
+    const admin = bearer(await t.keyFor('admin'));
+    const put = (extra: object) =>
+      t.app.request('/v1/admin/engines/home', {
+        method: 'PUT',
+        headers: { ...admin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, ...extra }),
+      });
+    const stremio = await put({ kind: 'stremio' });
+    expect(stremio.status).toBe(501);
+    expect(stremio.headers.get('Content-Type')).toBe('application/problem+json');
+    const remux = await put({ deliveries: ['transcode', 'remux'] });
+    expect(remux.status).toBe(400);
+    expect(await remux.json()).toMatchObject({
+      detail: expect.stringContaining('remux') as string,
+    });
+    expect((await put({ deliveries: [] })).status).toBe(400);
+    expect((await put({ kind: 'plex' })).status).toBe(400);
+    expect(await listEngines(t.db)).toEqual([]);
+
+    const created = await put({ kind: 'rivulet', deliveries: ['transcode', 'transcode'] });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject(RIVULET);
   });
 });
 
@@ -122,6 +167,7 @@ describe('/v1/admin/engines', () => {
     expect(await created.json()).toEqual({
       id: 'alex-pc',
       ...input,
+      ...RIVULET,
       online: false,
       lastSeen: null,
       proxyPasswordSet: false,

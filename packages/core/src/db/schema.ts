@@ -81,6 +81,8 @@ export const ENGINE_PUBLIC_COLUMNS = [
   'capabilities_json',
   'last_seen',
   'local_addon',
+  'kind',
+  'deliveries_json',
 ] as const satisfies readonly Exclude<keyof EnginesTable, SecretColumn<'engines'>>[];
 
 /** Every `engine_sessions` column but the secret ones; a test keeps this complete. */
@@ -121,6 +123,10 @@ export interface EnginesTable {
   last_seen: number | null;
   /** 0/1 (migration 0002). */
   local_addon: Generated<number>;
+  /** The API it speaks (migration 0014, okf:architecture/remux-engine). */
+  kind: Generated<string>;
+  /** The deliveries it may produce, as JSON; null = everything built for its kind (migration 0014). */
+  deliveries_json: Generated<string | null>;
   /**
    * Secret (migration 0006): the engine's `STREMIO_PROXY_PASSWORD`, sent as
    * `api_password` on `/proxy/stream` URLs (okf:architecture/secrets-classes-and-engine-password). Null = none. Write-only over

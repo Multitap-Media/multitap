@@ -8,6 +8,7 @@ import { defaultEngineId, getEngine } from '../engines/index.ts';
 import { BackupService } from '../backup/service.ts';
 import { createGatewayServices, type GatewayServices } from '../gateway/services.ts';
 import { EngineRegistry } from '../engines/registry.ts';
+import { EngineRouter } from '../engines/router.ts';
 import { randomIds } from '../lib/ids.ts';
 import { addonMetaSource, LibraryService } from '../library/service.ts';
 import { ItemMetaLookup } from '../selection/item-meta.ts';
@@ -135,14 +136,19 @@ export function sessionService(deps: AppDeps): SessionService {
     const ids = deps.ids ?? randomIds;
     service = new SessionService({
       repo: new SqliteSessionRepository(deps.db),
-      engines: new ServerGoEngineModule({
-        db: deps.db,
-        registry,
-        logger: deps.logger,
-        clock: deps.clock,
-        ids,
-        ...engineModuleConfig(deps.config),
-        privateHosts: deps.addons.guard,
+      engines: new EngineRouter({
+        kindOf: async (id) => (await getEngine(deps.db, id))?.kind,
+        modules: {
+          rivulet: new ServerGoEngineModule({
+            db: deps.db,
+            registry,
+            logger: deps.logger,
+            clock: deps.clock,
+            ids,
+            ...engineModuleConfig(deps.config),
+            privateHosts: deps.addons.guard,
+          }),
+        },
       }),
       getEngine: (id) => getEngine(deps.db, id),
       defaultEngine: () => defaultEngineId(deps.db, deps.config.selection.defaultEngine),

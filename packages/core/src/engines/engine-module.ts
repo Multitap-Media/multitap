@@ -1147,10 +1147,13 @@ export class ServerGoEngineModule implements EngineModule {
    */
   async retryReleases(): Promise<{ released: number; pending: number }> {
     const { db, registry, logger, clock } = this.#o;
+    // Another kind's sessions are its module's; those of a removed engine end here.
+    const otherKinds = db.selectFrom('engines').select('id').where('kind', '!=', 'rivulet');
     const due = await db
       .selectFrom('engine_sessions')
       .select(['engine_id', 'sid'])
       .where('release_pending_since', 'is not', null)
+      .where('engine_id', 'not in', otherKinds)
       .where('release_next_at', '<=', clock())
       .orderBy('release_next_at')
       .execute();
@@ -1176,6 +1179,7 @@ export class ServerGoEngineModule implements EngineModule {
       .selectFrom('engine_sessions')
       .select((eb) => eb.fn.countAll<number>().as('pending'))
       .where('release_pending_since', 'is not', null)
+      .where('engine_id', 'not in', otherKinds)
       .executeTakeFirstOrThrow();
     return { released, pending };
   }

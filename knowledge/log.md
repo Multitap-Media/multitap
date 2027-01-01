@@ -1,4 +1,5 @@
 ## 2027-01-01
+* **Update**: Engine kinds are built (step 2 of `architecture/remux-engine.md`). Updated it, `concept/engine-descriptor.md` and `architecture/core-persistence.md` (migration 0014).
 * **Creation**: Documented concept `decision/engines-do-not-chain.md` (maintainer decision: one engine per session, trust is the operator's), with its `decision/index.md` and `project-map.md` entries. Rewrote `architecture/remux-engine.md` to match.
 * **Creation**: Documented concept `decision/stremio-server-for-remux.md` (maintainer decision: Stremio's server, unmodified, behind an adapter), with its `decision/index.md` and `project-map.md` entries. Updated `architecture/remux-engine.md`, `concept/delivery-modes.md`, `discovery/stremio-server-remux-trial.md` and the ROADMAP.
 * **Update**: `architecture/remux-engine.md` makes engines peers with roles instead of a hidden companion (maintainer). `discovery/stremio-server-remux-trial.md` gains real files, the keyframe rule that refuses some films, and the cost of several instances. `process/direct-play-plan.md` gains the shares measured on a real library.

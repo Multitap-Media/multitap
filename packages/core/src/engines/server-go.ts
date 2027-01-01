@@ -523,6 +523,16 @@ export function createServerGoClient(options: ServerGoClientOptions): ServerGoCl
       return { hash: parsed.data.result.hash, size: parsed.data.result.size };
     },
 
+    async checkHealth(timeoutMs: number): Promise<number> {
+      const res = await transport.request('/metrics', { timeoutMs });
+      try {
+        await res.body?.cancel();
+      } catch {
+        // Already closed.
+      }
+      return res.status;
+    },
+
     async metrics(): Promise<string> {
       const res = await transport.request('/metrics', { timeoutMs: timeouts.control });
       if (res.status !== 200) throw await unexpected(res, 'metrics');

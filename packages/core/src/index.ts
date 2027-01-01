@@ -10,6 +10,7 @@ import { ServerGoEngineModule, engineModuleConfig } from './engines/engine-modul
 import { EngineHealthMonitor } from './engines/health.ts';
 import { checkEngines, defaultEngineId, getEngine } from './engines/index.ts';
 import { EngineRegistry } from './engines/registry.ts';
+import { EngineRouter } from './engines/router.ts';
 import { createMediaApp } from './gateway/app.ts';
 import { createGatewayServices } from './gateway/services.ts';
 import { MemoryEventBus } from './events/memory-bus.ts';
@@ -159,16 +160,21 @@ async function startLocked(
     bus: events,
     metrics,
   });
-  const engineModule = new ServerGoEngineModule({
-    db,
-    registry: engineRegistry,
-    logger,
-    clock,
-    ids,
-    ...engineModuleConfig(config),
-    // Live child paths are sealed with the token secret: they last as long as tokens do.
-    liveSecret: config.media.tokenSecret,
-    privateHosts: addons.guard,
+  const engineModule = new EngineRouter({
+    kindOf: async (id) => (await getEngine(db, id))?.kind,
+    modules: {
+      rivulet: new ServerGoEngineModule({
+        db,
+        registry: engineRegistry,
+        logger,
+        clock,
+        ids,
+        ...engineModuleConfig(config),
+        // Live child paths are sealed with the token secret: they last as long as tokens do.
+        liveSecret: config.media.tokenSecret,
+        privateHosts: addons.guard,
+      }),
+    },
   });
   // Aborted by close(): ends open /v1/events streams (okf:architecture/core-events-sse).
   const shutdown = new AbortController();

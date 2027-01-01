@@ -16,6 +16,8 @@ import {
   sqliteHandle,
   type Db,
 } from '../src/db/index.ts';
+import { getEngine } from '../src/engines/index.ts';
+import { HOME_ENGINE } from './engine-fixture.ts';
 import { tempDir } from './helpers.ts';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -205,5 +207,22 @@ describe('migrations', () => {
       }),
     ).rejects.toThrow('no backup');
     expect(await applied(db)).not.toContain('9999_noop');
+  });
+});
+
+describe('0014_engine_kinds', () => {
+  it('makes a stored engine a rivulet one that transcodes, and can be undone', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    expect((await migrator.migrateTo('0013_live_sessions')).error).toBeUndefined();
+    const capabilities = JSON.stringify(HOME_ENGINE.capabilities);
+    await sql`INSERT INTO engines (id, name, transport, address, capabilities_json) VALUES ('home', 'Home', 'lan', null, ${capabilities})`.execute(
+      db,
+    );
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    expect(await getEngine(db, 'home')).toEqual(HOME_ENGINE);
+    expect((await migrator.migrateTo('0013_live_sessions')).error).toBeUndefined();
+    const { rows } = await sql<{ name: string }>`SELECT name FROM engines`.execute(db);
+    expect(rows).toEqual([{ name: 'Home' }]);
   });
 });

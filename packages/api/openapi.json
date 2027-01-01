@@ -761,6 +761,29 @@
             "type": "boolean",
             "description": "The engine serves local content."
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rivulet",
+              "stremio"
+            ],
+            "description": "The API the engine speaks."
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "remux",
+                "transcode"
+              ]
+            },
+            "description": "What Multitap may have the engine produce.",
+            "example": [
+              "transcode"
+            ]
+          },
           "online": {
             "type": "boolean",
             "description": "The engine answered Multitap's last health check. False before the first check. Read-only."
@@ -785,7 +808,9 @@
           "transport",
           "address",
           "capabilities",
-          "localAddon"
+          "localAddon",
+          "kind",
+          "deliveries"
         ]
       },
       "EngineInput": {
@@ -819,6 +844,31 @@
           "localAddon": {
             "type": "boolean",
             "description": "The engine serves local content."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rivulet",
+              "stremio"
+            ],
+            "description": "The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio`, the API of Stremio's own server, isn't built yet and gets `501`."
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "remux",
+                "transcode"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "What Multitap may have the engine produce. Omitted: everything built for its kind, which is `transcode` for `rivulet`. A delivery its kind lacks gets `400`.",
+            "example": [
+              "transcode"
+            ]
           },
           "proxyPassword": {
             "type": [
@@ -6755,6 +6805,16 @@
           },
           "404": {
             "description": "Not found, or the API key is missing, invalid or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not built yet: `kind` `stremio`",
             "content": {
               "application/problem+json": {
                 "schema": {

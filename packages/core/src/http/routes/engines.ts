@@ -1,6 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
 import { ENGINE_ID_PATTERN, EngineDescriptorSchema, EngineInputSchema } from '@multitap/api';
 import { deleteEngine, getEngineView, listEngineViews, putEngine } from '../../engines/index.ts';
+import { KIND_DELIVERIES } from '../../engines/kinds.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
 import { problemContent, ProblemError } from '../problem.ts';
 import type { AppDeps, AppEnv } from '../types.ts';
@@ -64,6 +65,7 @@ const putRoute = createRoute({
     201: { description: 'The engine was created', content: engineContent },
     ...validationResponse,
     ...authResponses,
+    501: problemContent('Not built yet: `kind` `stremio`'),
   },
 });
 
@@ -100,6 +102,18 @@ export function registerEngineRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
   app.openapi(putRoute, async (c) => {
     const { id } = c.req.valid('param');
     const input = c.req.valid('json');
+    const kind = input.kind ?? 'rivulet';
+    const supported = KIND_DELIVERIES[kind];
+    if (supported.length === 0) {
+      throw new ProblemError(501, `Engines of kind '${kind}' are not built yet.`);
+    }
+    const missing = input.deliveries?.find((delivery) => !supported.includes(delivery));
+    if (missing !== undefined) {
+      throw new ProblemError(
+        400,
+        `An engine of kind '${kind}' can't produce '${missing}'; it has: ${supported.join(', ')}.`,
+      );
+    }
     const { created } = await putEngine(deps.db, id, input);
     const engine = await getEngineView(deps.db, id, deps.engineHealth);
     if (engine === undefined) throw new Error('engine vanished after write');

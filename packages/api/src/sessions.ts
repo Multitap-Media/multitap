@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { text } from './text.ts';
 import { AddonStatusSchema } from './browse.ts';
-import { ENGINE_ID_PATTERN } from './engines.ts';
+import { DELIVERIES, ENGINE_ID_PATTERN } from './engines.ts';
 import {
   HDR_FORMATS,
   HIGH_RES_POLICIES,
@@ -34,13 +34,6 @@ export const PLAYBACK_SESSION_STATUSES = [
   'released',
 ] as const;
 export type PlaybackSessionStatus = (typeof PLAYBACK_SESSION_STATUSES)[number];
-
-/**
- * How a session's media reaches players (okf:concept/delivery-modes). Built: `transcode`, and
- * `direct` for a live source only (the engine's HLS proxy).
- */
-export const DELIVERIES = ['direct', 'remux', 'transcode'] as const;
-export type Delivery = (typeof DELIVERIES)[number];
 
 /** Requested delivery: `auto` lets Multitap choose (`transcode`, or `direct` for a live source). */
 export const DELIVERY_REQUESTS = ['auto', ...DELIVERIES] as const;

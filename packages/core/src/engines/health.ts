@@ -220,16 +220,9 @@ export class EngineHealthMonitor {
       reason = 'no address';
     } else {
       try {
-        const res = await entry.client.transport.request('/metrics', {
-          timeoutMs: this.#o.timeoutMs,
-        });
-        try {
-          await res.body?.cancel();
-        } catch {
-          // Already closed.
-        }
-        ok = res.status === 200;
-        if (!ok) reason = `status ${String(res.status)}`;
+        const status = await entry.client.checkHealth(this.#o.timeoutMs);
+        ok = status === 200;
+        if (!ok) reason = `status ${String(status)}`;
       } catch (err) {
         reason = err instanceof EngineTransportError ? err.code : 'error';
       }

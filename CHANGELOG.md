@@ -27,6 +27,16 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Added
+
+- **Engines have a `kind` and `deliveries`.** `kind` is the API an engine
+  speaks: `rivulet`, the default, which every engine already stored becomes.
+  `deliveries` is what Multitap may have it produce (`transcode` for now).
+  `stremio` is declared for remux through Stremio's server and answers `501`
+  until it is built (okf:architecture/remux-engine). Nothing changes for an
+  existing engine, or for a `PUT` without the new fields. Migration
+  `0014_engine_kinds`.
+
 ## 0.2.5 (2026-12-30)
 
 ### Fixed

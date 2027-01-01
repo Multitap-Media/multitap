@@ -78,6 +78,14 @@ include-operation-id = "createSession"
 checks.positive_data_acceptance.expected-statuses = ["2xx", 400, 404, 409, 422, 501]
 checks.not_a_server_error.expected-statuses = ["2xx", "3xx", "4xx", 501]
 
+# Which `deliveries` an engine may have depends on its `kind`, which the schema
+# doesn't express: a documented 400. `kind: stremio` is a documented 501 until
+# it is built (okf:architecture/remux-engine).
+[[operations]]
+include-operation-id = "putEngine"
+checks.positive_data_acceptance.expected-statuses = ["2xx", 400, 404, 409, 501]
+checks.not_a_server_error.expected-statuses = ["2xx", "3xx", "4xx", 501]
+
 # `readyBy` on a session that isn't `full` is a documented 409; a released
 # session is a 410.
 [[operations]]
