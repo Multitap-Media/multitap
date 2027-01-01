@@ -13,9 +13,9 @@ status: stable
 
 **What follows.**
 
-- **Not patched.** Its keyframe rule refuses to copy some films. The adapter predicts that and uses a transcode, so those films play as they do today.
+- **Not patched.** Its keyframe rule refuses to copy some films. The adapter predicts that, and an engine that transcodes plays them, so those films play as they do today.
 - **Not shipped.** It is closed source, and no licence to change or redistribute it was found. The operator downloads it from Stremio.
-- **Replaceable.** Engines are peers with declared roles, so another remux engine can be added without changing sessions or the gateway.
+- **Replaceable.** Engines declare what they can produce ([[decision/engines-do-not-chain]]), so another remux engine, or a safer wrapper around this one, can be added without changing sessions or the gateway.
 
 **Not chosen.** A Rivulet fork (upkeep). A patched `server.js` (to be redone each release, and it can't be shared). A remux service of our own, in its own repository: the cleaner answer if Stremio's server becomes a problem. Answering the same `/hlsv2` requests would let it reuse the adapter. No prototype is planned.
 
