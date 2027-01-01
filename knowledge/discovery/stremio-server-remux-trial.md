@@ -3,7 +3,7 @@ type: Discovery
 title: "Stremio's server as a remux engine: works from v4.25.0, but refuses some films (trial)"
 description: "A trial of Stremio's closed-source server.js as a remux engine: on v4.25.0 generated files are copied frame for frame and play on an iPhone, and six of eight real files are copied, but two 4K films are refused by a keyframe rule; also session limits, the cost of several instances, and what an adapter must handle."
 tags: [engine, remux, hls, stremio, ios, discovery]
-generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:00Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-01T18:10:00Z" }
 status: draft
 ---
 
@@ -70,7 +70,7 @@ ffmpeg's share is per session either way.
 - An unknown info hash never answered within 60 s, so the adapter needs its own time limit.
 - Destroying the session leaves the torrent loaded; `GET /{infoHash}/remove` unloads it.
 
-**Two requests at once.** One session asked for two distant positions at the same time cancels one or both (`500`, "Segment is canceled"); two viewers reading on at different positions got almost nothing but errors. Taking turns works (0.1 to 0.2 s each), and so does a session per viewer. One player that seeks while a segment loads is fine, whether or not it drops the old request.
+**Two requests at once.** One session asked for two distant positions at the same time cancels one or both (`500`, "Segment is canceled"); two viewers reading on at different positions got almost nothing but errors. Taking turns works (0.1 to 0.2 s each), and so does a session per viewer, which the adapter uses since 2027-01-01 ([[architecture/remux-engine]], with figures). One player that seeks while a segment loads is fine, whether or not it drops the old request.
 
 **Audio and subtitles** in desktop Chromium with hls.js: switching the audio track took effect, and the subtitles matched the picture.
 
@@ -80,8 +80,29 @@ ffmpeg's share is per session either way.
 - **Safari's own HLS player** played the four SDR films, up to 4K H.264 at 37 Mbit/s and 4K HEVC Main 10, with and without `CODECS`, `VIDEO-RANGE` and `RESOLUTION` in the master. It refused the HDR10 film in every form: "Media failed to decode" after the first segment, or, tagged `VIDEO-RANGE=PQ`, nothing after the master. That film is unusual (PQ marked full range), and the other two HDR films can't be copied, so whether it is HDR in general is open. It matters only to a client that doesn't use hls.js.
 - **Sound that starts late is delayed twice.** In the clip the audio began 1.07 s after the video. The server put that delay both in the audio's `init.mp4` (an empty edit) and in its segment times, and after switching audio the owner heard it out of step. The five whole films have no such gap.
 
+**iPhone through a complete Multitap** (Safari 27.3, 2027-01-01): Multitap from this branch with both engines on one Windows laptop (11th-generation i7, QSV), the nine real files behind a small addon, and a test page that sent the phone's `player` with `delivery: auto`. The films' letters are this trial's own.
+
+| Film | `auto` chose | hls.js | Safari's own player |
+|---|---|---|---|
+| A, F (1080p H.264), B (1080p HEVC), K (4K HEVC) | remux | no stalls | no stalls |
+| H (4K H.264, 37 Mbit/s) | remux | one 16 s stall | no stalls |
+| J (4K HDR10, full range) | remux | no stalls, HDR shown | "Media failed to decode" |
+| G (1080p H.264, MPEG-TS) | transcode | 4 stalls, 4 s | one of 0.1 s |
+| C (4K, Dolby Vision 8.1) | transcode | 23 stalls, 44 s | 3 short ones, 16 s to start |
+| D (4K, Dolby Vision 5) | transcode | 16 stalls, 30 s, wrong colours | 23 s to start, wrong colours |
+
+- **Every copied film but J in Safari's own player** was rated good, and started in about 2 s. Jumps took 0.4 to 5 s, in H up to 14 s.
+- **H's stall** followed two video segments (about 50 MB each) whose download broke on the phone. Multitap logged no error. The same jumps repeated from the PC at 70 Mbit/s broke nothing, so the cause is unknown.
+- **J's colours are right in hls.js.** A screenshot of one frame was measured against that frame tone-mapped correctly, with its HDR ignored, and with its range misread. HDR ignored is ruled out. The shadows are a little darker than in the correct one, so a slightly misread range can't be excluded.
+- **D's colours are Rivulet Engine's limit:** it detects Dolby Vision profile 5 and doesn't tone-map it.
+- **The stalls in G, C and D are this laptop's transcoding speed,** with software decode. Hardware decode (rivulet-engine #117, merged 2026-12-31, after v0.38.2, opt-in) wasn't in the build.
+- **Subtitles of C and D** were often not ready within hls.js's 10 s while the engine was transcoding.
+- **A second phone** (Galaxy S22, in a browser) reported HEVC without HDR, and `auto` gave it a transcode of J. Nobody rated it.
+
 **Two hours of playback** (v4.25.0, 2027-01-01): a script fetched video and audio at playing speed, 30 s ahead, from a local source, with a six-minute pause after an hour. Every segment arrived at the first try and in time, the slowest in 0.43 s. Segment times stayed within 2 ms (video) and 21 ms (audio) of the playlist. The pause needed no special handling: playback went on at once, with 12 more requests to the source (25 in all). The server's memory stayed between 89 and 140 MB, plus 50 to 70 MB for two ffmpeg processes. Nobody watched or listened to it, and the source was one film three times over.
 
-**Not tested:** a real debrid link, Linux, and a long run against a remote source.
+**Linux** (v4.25.0, Ubuntu in WSL, ffmpeg 8.0, 2027-01-01): the nine real files gave the same results as on Windows, through Multitap's adapter.
+
+**Not tested:** an ordinary HDR10 film (limited range) that can be copied, a real debrid link, Stremio's own Docker image (ffmpeg 4.4.1, Node 14), versions after 4.25.0, and a long run against a remote source.
 
 Related: [[concept/delivery-modes]], [[architecture/goals-and-non-goals]], [[architecture/engine-endpoints-core-uses]].

@@ -1,7 +1,7 @@
 /**
  * Engine kinds (okf:architecture/remux-engine): which API an engine speaks and
- * what Multitap can have it produce. One engine serves a session from source
- * to output (okf:decision/engines-do-not-chain).
+ * what Multitap can have it produce. Each turns a source
+ * into its output by itself (okf:decision/engines-do-not-chain).
  */
 import type { Delivery, EngineKind } from '@multitap/api';
 

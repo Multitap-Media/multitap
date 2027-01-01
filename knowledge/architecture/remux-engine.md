@@ -1,25 +1,26 @@
 ---
 type: Architecture
 title: "Engine kinds, and remux through Stremio's server"
-description: "Engines have a kind and declare the deliveries they can produce; one engine serves a session from source to output and Multitap only chooses it. The adapter for Stremio's server as built for an explicit remux, its limits and gateway names, and what is still planned: auto choosing it, and a deployment guide."
+description: "Engines have a kind and declare the deliveries they can produce, and Multitap chooses one for a session. The adapter for Stremio's server as built, its limits and gateway names, and how auto chooses a remux and falls back to a transcode."
 tags: [engine, remux, stremio, adapter, delivery, architecture]
-generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:30Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-01T18:40:00Z" }
 code_refs:
   - "packages/core/src/engines/kinds.ts"
   - "packages/core/src/engines/router.ts"
   - "packages/core/src/engines/stremio-module.ts"
   - "packages/core/src/engines/stremio.ts"
   - "packages/core/src/engines/remux.ts"
+  - "packages/core/src/engines/remux-slots.ts"
   - "packages/core/src/engines/mp4-init.ts"
   - "packages/core/src/sessions/delivery.ts"
 status: draft
 ---
 
-Build steps 1 to 4 are done: a client can ask for `delivery: 'remux'`. Steps 5 and 6, `auto` choosing it and the deployment guide, are proposals. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]].
+Build steps 1 to 5 are done: a client can ask for `delivery: 'remux'`, and `auto` chooses it for a `player` that takes the source. Step 6, the deployment guide, is `docs/stremio-engine.md`. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]].
 
 ## The idea
 
-**One engine per session** ([[decision/engines-do-not-chain]]). The engine gets the source, resolves it and produces the output, as Rivulet does today. Each engine declares which deliveries it can produce, and Multitap chooses an engine by that:
+**Engines are peers and never chain** ([[decision/engines-do-not-chain]]). A session has one today. It gets the source, resolves it and produces the output, as Rivulet does today. Each engine declares which deliveries it can produce, and Multitap chooses an engine by that:
 
 ```
 source -> one engine (Rivulet or Stremio) -> Multitap gateway -> player
@@ -37,8 +38,8 @@ Each kind has a fixed list of supported deliveries in code: `rivulet` has transc
 **Picking the engine.**
 
 - The request names an `engine`: only that one is used, with the deliveries it has.
-- It names none and asks for `remux`: of the engines that have it, one that is online, then the one with the fewest sessions. It ranks the sources too, by its own `liveMaxHeight`. Another isn't tried when it fails.
-- It names none otherwise: the default engine. *Step 5:* once a source is chosen, the engines that can produce the wanted delivery are tried, the default first, then the least loaded.
+- It names none and asks for `remux`: of the engines that have it, one that is online, then the one with the fewest sessions. It ranks the sources too, by its own `liveMaxHeight`. Another is tried only when it is full or offline.
+- It names none otherwise: the default engine, after the engines that remux when `auto` may ([Choosing](#choosing)).
 - A source bound to an engine (`requiresEngine`) stays on it.
 
 The session shows the engine it ended up on. Only engines that can transcode are candidates for the default, so adding a remux engine changes nothing for existing clients.
@@ -78,20 +79,29 @@ As built: `StremioEngineModule`, its client `stremio.ts`, and the rules in `remu
 
 - **Sessions.** `transcodeConcurrency` is 1 by default: a second session destroys the first, with no error for either. So the limit is hard, unlike `liveConcurrency` today. The slots are the lower of that setting and the engine's `liveConcurrency`. A session has one until it is released or four minutes after its last request. With none free, a new session fails with `engine-busy`, and one that was paused for longer gets an error for its files rather than end another's. A release frees the slot at once, or the next episode would wait: a destroyed session the server still remembers can at worst push out a paused one, which comes back with its next request. Multitap reads the setting and warns when it is lower than configured; the operator raises it.
 - **Several instances** work, as separate engines, and cost little: about 90 to 110 MB of memory each and no measurable CPU. They add ports, settings and processes to run, so one instance with a higher `transcodeConcurrency` is the default advice. More instances are for other hosts, or to keep one crash from ending every session.
-- **Positions.** `transcodeTrackConcurrency` is also 1: one ffmpeg per track kind and session. Two viewers at different positions cancel each other's segments: in the trial nearly every request failed with `500`. Remux suits one player per session; parties keep `transcode`. (A server session per viewer would lift this, at one ffmpeg each, without more instances.)
+- **Positions.** `transcodeTrackConcurrency` is also 1: one ffmpeg per track kind and session. Two viewers at different positions cancel each other's segments. So each viewer of a playback session has a server session of their own (`RemuxSlots`).
+- **Viewers.** The gateway passes the media token's subject to the module. The first viewer gets the server session made at prepare; each further one's is made by their first request for a file other than the master, under a new id, and takes a slot like any other. All end with the playback session. They are kept in memory only: after a restart of Multitap each viewer gets one again, and the server drops the old ones by itself.
+- **When no slot is free,** a newcomer takes the place of another viewer of the *same* playback session, the one idle longest, and never of another session. A client may give one person a new subject (after a reconnect, say), and that must not lock them out. If the displaced viewer asks again, both are there: they get the place back, and the newcomer's files answer `502` until somebody has asked for nothing for 30 s (`VIEWER_IDLE_MS`) or a slot is free. Nothing tells a client beforehand how many viewers fit.
+- **Measured** (v4.25.0, 2027-01-01, local files): two viewers reading on at different places in one film. On one shared session 24 of 48 requests failed; with their own, none of 144 did (three films, 1080p and 4K), the slowest in 0.9 s. Nor did any of 72 for three viewers with three slots.
 
 ## Choosing
 
 **An explicit `remux`, as built.** The `player` says what may be copied, and is part of the session's identity. Without one it is 8-bit H.264 only, with AAC stereo. More channels only for a player that names a number with `aac`. The source must pass the remux rules of [[concept/delivery-modes]], `quality` included; if not, or if the engine can't copy it, the session fails with `delivery-unavailable` and nothing is transcoded instead. Auto-select goes on to the next source, except when the engine is full. `mode: 'full'`, an engine without `remux`, and a player that takes none of its codecs are a `400`.
 
-**`auto`, planned (step 5).** The rules are those of [[process/direct-play-plan]], with one more step for `auto` with `player`: direct, else remux, else transcode. Remux needs all of these:
+**`auto`, as built.** In mode `play`, with a `player` that takes one of the codecs. Without a `player` nothing changes: a client with several players on one session sends what all of them play, or leaves it out to keep them on a transcode.
 
-- an engine that remuxes, is online and recent enough, has a free slot and accepts the source's keyframes;
-- a video codec, profile, height and HDR format the player takes;
-- the source within `quality` and the player's `maxBitrate`, as remux can't lower either;
-- `mode: 'play'`.
+1. The release name is asked first (`remuxRuledOut`): a codec, container, height or HDR the player or the request rules out means a transcode at once, without a second engine reading the source. A wrong name costs only the remux.
+2. Each engine that remuxes is tried, those online and least loaded first. One that is full or offline gives way to the next; any other refusal is about the source and ends the tries.
+3. Else the source is transcoded on the default engine, where `liveMaxHeight`, `quality` and admission apply as always. Only a status video (`too-short`) isn't tried again.
 
-`auto` falls back to an engine that transcodes when remux can't be created, and then that engine's `liveMaxHeight` applies. The second engine probes the source again, and a torrent is joined again, so engines are tried in the order most likely to succeed: the release name usually tells the codec and container. Direct and remux share the failure reason `delivery-unavailable` (`failureReason` is plain text, so it broke nothing). Once `ready`, a session keeps its delivery; a client whose playback fails creates a `transcode` session at its position.
+- **Time.** A try has 20 s (`REMUX_TRY_MS`), less when auto-select's own limit is lower; the transcode then has its full time. So the worst case starts 20 s later than without a remux engine. Measured with local files, a refusal by the source costs about 0.3 s.
+- **A second engine reads the source again,** and joins a torrent again.
+- **Auto-select** ranks as before, by the default engine: a source too tall for that one is still not picked, though a remux could play it. Picked by hand, it is remuxed. Each source gets its remux and its transcode before the next one is tried.
+- **A named engine** is the only one used. If it only remuxes, there is no fallback.
+- **The session** says `transcode` and names the default engine until it is `ready`; then its `delivery` and `engineId` are what it got, and stay. A client whose playback fails creates a `transcode` session at its position.
+- `player` is part of the identity of every `auto` session that has one.
+
+Direct and remux share the failure reason `delivery-unavailable` (`failureReason` is plain text, so it broke nothing).
 
 ## Gateway
 
@@ -105,6 +115,8 @@ As built: `StremioEngineModule`, its client `stremio.ts`, and the rules in `remu
 - **Registering an engine means trusting it with sources,** links with debrid tokens included. Multitap doesn't make an engine safe ([[decision/engines-do-not-chain]]).
 - What the operator should know about the stock server: it has no authentication and listens on every interface, so only Multitap should reach its port; `/hlsv2` fetches private addresses without objection (Multitap checks the host it sends, not where a redirect leads); and it prints every request URL, so its console output holds source links and shouldn't be kept. A wrapper can fix all three.
 - Run it with `CASTING_DISABLED=1` and `NO_HTTPS_SERVER=1`, and a pinned version.
+- **Its port.** It asks for 11470 and has no setting for it. On Windows it gets that port even when Rivulet Engine holds `127.0.0.1:11470`, and its requests to itself then reach Rivulet. A small preload in the guide gives it an address and port of its own without touching `server.js`.
+- Stremio's Docker image has ffmpeg 4.4.1, whose `-vsync` still works: an unplanned transcode succeeds there. Multitap's check of the result catches it.
 - It is closed source and downloaded from Stremio by the operator. Multitap doesn't ship it.
 - A remux service of our own could replace it later ([[decision/stremio-server-for-remux]]). The keyframe rule above would be the strongest reason: replaying the samples' keyframes without it, every file could be cut into segments of at most 12 s.
 
@@ -112,23 +124,23 @@ As built: `StremioEngineModule`, its client `stremio.ts`, and the rules in `remu
 
 Each is one pull request, except the first.
 
-1. **Finish the trial, no code in Multitap** (passed 2027-01-01, [[discovery/stremio-server-remux-trial]]): an HTTPS link, a torrent, `proxyHeaders`, 4K HDR, audio switching and subtitles on an iPhone with hls.js, two hours of playback. A real debrid link and Linux are still to be tried.
-2. **Engine kinds** (built 2027-01-01, unreleased): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before. Trying other engines for a delivery comes with step 5.
-3. **`player` and the choice function** (built 2027-01-01, unreleased), logged but not acted on ([[concept/delivery-modes]]). Shared with direct play, whose step 1 it replaces. It logs at `debug` what typical players would get, for a check on real use. `player` is part of the session identity only for an explicit `remux`, where it changes the media.
+1. **Finish the trial, no code in Multitap** (passed 2027-01-01, [[discovery/stremio-server-remux-trial]]): an HTTPS link, a torrent, `proxyHeaders`, 4K HDR, audio switching and subtitles on an iPhone with hls.js, two hours of playback. A real debrid link is still to be tried. Linux was, later that day: the nine real files came out the same (ffmpeg 8.0).
+2. **Engine kinds** (built 2027-01-01, unreleased): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before.
+3. **`player` and the choice function** (built 2027-01-01, unreleased), logged but not acted on ([[concept/delivery-modes]]). Shared with direct play, whose step 1 it replaces. It logs at `debug` what typical players would get, for a check on real use. 
 4. **Explicit `delivery: 'remux'`** (built 2027-01-01, unreleased): the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists). Run against the real v4.25.0 on Windows too: nine real files came out as in the trial, as did a torrent, and a generated clip played in Chromium with hls.js.
-5. **`auto` chooses remux,** with the fallback to another engine.
-6. **Deployment guide,** with the warnings above. Then the client can ask for it.
+5. **`auto` chooses remux** (built 2027-01-01, unreleased), with the fallback to a transcode. Run with the real server and nine real files, for a player with HEVC and one without: what can be copied was, the rest was transcoded (on a fake engine).
+6. **Deployment guide** (written 2027-01-01): `docs/stremio-engine.md`, for Docker, Linux and Windows. Its Docker setup, firewall rules and services are still to be run for real.
 
 Explicit direct play needs only step 2, so it can come at any point after that.
 
 ## Tests that matter most
 
-In `remux-sessions.test.ts`, all but the last two, which are step 5's. No source URL or password in any response or log. Two sessions at a limit of one. A missing keyframe index. Release, then play the same source again. A pause longer than four minutes. A restart of Multitap and of each engine in mid-play. The engine going offline before and during playback. Two remux engines, one full. A refused film moving to the engine that transcodes.
+In `remux-sessions.test.ts`. No source URL or password in any response or log. Two sessions at a limit of one. A missing keyframe index. Release, then play the same source again. A pause longer than four minutes. A restart of Multitap and of each engine in mid-play. The engine going offline before and during playback. Two remux engines, one full. A refused film moving to the engine that transcodes.
 
 ## Questions for the maintainer
 
 1. When a request names no engine, may Multitap use one other than the default? **Yes** (owner, 2027-01-01): it may choose freely.
 2. May Multitap raise `transcodeConcurrency` itself through `POST /settings`? *Suggested: no; it warns, and the operator owns the engine's settings.*
-3. Should a party whose players can all decode the source ever use remux? *Suggested: not with this engine, because of the one-position limit.*
+3. Should a party whose players can all decode the source ever use remux? *Open again: the one-position limit is gone, with a slot per viewer. Every copied stream has the film's full bitrate, and keeping viewers in sync on a remux is untested.*
 
 Related: [[concept/engine-descriptor]], [[architecture/engine-module]], [[architecture/media-gateway]], [[architecture/engine-session-lifecycle]], [[architecture/secrets-policy]].

@@ -5,6 +5,8 @@
  * is checked against the server's own rule before a session is made, and the
  * session's output once it is.
  *
+ * Each viewer has a session of their own there ({@link RemuxSlots}).
+ *
  * The server forgets a session after two to four idle minutes. Every request
  * carries what the session is made of, so the next one brings it back, after a
  * restart too. Its errors are all `500`s; {@link StremioEngineModule.fetchMedia}
@@ -23,6 +25,7 @@ import type { Logger } from '../log.ts';
 import { detailOf, EngineSessionNotFoundError, isAbort, pointsAtEngine } from './engine-module.ts';
 import type {
   EngineHandle,
+  FetchMediaOptions,
   PrepareRequest,
   PrepareResult,
   SourceFacts,
@@ -31,6 +34,7 @@ import type {
 import { correctInit, videoOfInit, type InitVideo } from './mp4-init.ts';
 import type { EngineRegistry, StremioEntry } from './registry.ts';
 import { EngineReleases } from './releases.ts';
+import { RemuxSlots } from './remux-slots.ts';
 import {
   hasTrackOf,
   remuxFileKind,
@@ -73,8 +77,6 @@ export interface StremioModuleOptions {
   privateHosts?: PrivateHostGuard;
 }
 
-/** A session counts for its engine's limit this long after its last request: as long as the server may keep it. */
-export const SLOT_IDLE_MS = 4 * 60_000;
 /** The session limit read from the engine is used this long. */
 const LIMIT_TTL_MS = 60_000;
 /** Largest playlist read: a long film's has thousands of lines, each with the whole source URL. */
@@ -159,8 +161,7 @@ export class StremioEngineModule implements OwnedEngineModule {
   readonly #statsRefreshMs: number;
   readonly #releases: EngineReleases;
   readonly #sessions = new Map<string, SessionState>();
-  /** Per engine, when each session was last used: those within {@link SLOT_IDLE_MS} take a slot. */
-  readonly #slots = new Map<string, Map<string, number>>();
+  readonly #slots: RemuxSlots;
   readonly #limits = new Map<string, { limit: number; at: number }>();
   /** Torrents a prepare is using before its session's row exists, by engine and info hash. */
   readonly #preparing = new Map<string, number>();
@@ -168,6 +169,7 @@ export class StremioEngineModule implements OwnedEngineModule {
 
   constructor(options: StremioModuleOptions) {
     this.#o = options;
+    this.#slots = new RemuxSlots(options.clock);
     this.#statsRefreshMs = options.statsRefreshMs ?? 5_000;
     this.#releases = new EngineReleases({
       db: options.db,
@@ -264,6 +266,8 @@ export class StremioEngineModule implements OwnedEngineModule {
       return fail('delivery-unavailable', false);
     }
     const limit = this.#setLimit(entry, settings.transcodeConcurrency);
+    // Asked again below, when the slot is taken: no source is read for nothing.
+    if (!this.#slots.hasRoom(engine.id, limit)) return fail('engine-busy', true);
 
     const plan = planStream(request.stream);
     if (plan.kind === 'unplayable') return fail(plan.reason, false);
@@ -326,7 +330,7 @@ export class StremioEngineModule implements OwnedEngineModule {
     if (typeof segments !== 'number') return refuse(segments);
 
     const sid = this.#o.ids.engineSession();
-    if (!this.#claim(engine.id, sid, limit)) {
+    if (!this.#slots.claim(engine.id, sid, limit)) {
       log.info({ limit }, 'engine plays as many sessions as it can');
       return fail('engine-busy', true);
     }
@@ -366,10 +370,16 @@ export class StremioEngineModule implements OwnedEngineModule {
         statsRefreshing: false,
       });
       report(status);
-      return { ok: true, handle: { engineId: engine.id, sid }, status, tracks: facts.tracks };
+      return {
+        ok: true,
+        handle: { engineId: engine.id, sid },
+        status,
+        tracks: facts.tracks,
+        remux: true,
+      };
     } finally {
       if (!made) {
-        this.#slots.get(engine.id)?.delete(sid);
+        this.#slots.free(engine.id, sid);
         this.#track(client.destroy(sid).catch(() => undefined));
       }
     }
@@ -459,10 +469,10 @@ export class StremioEngineModule implements OwnedEngineModule {
       .executeTakeFirst();
     if (earlier !== undefined) {
       const handle = { engineId: request.engineId, sid: earlier.sid };
-      this.#forgetState(handle);
+      const others = this.#forgetState(handle);
       await this.#releases.forget(handle);
       const entry = await this.#o.registry.getStremio(request.engineId);
-      this.#track(entry?.client.destroy(earlier.sid).catch(() => undefined) ?? Promise.resolve());
+      if (entry !== undefined) this.#track(this.#endAll(entry, [earlier.sid, ...others]));
     }
     await db
       .insertInto('engine_sessions')
@@ -509,21 +519,6 @@ export class StremioEngineModule implements OwnedEngineModule {
     }
   }
 
-  /**
-   * Takes or keeps the session's slot; false when others hold them all. One
-   * session too many would end another's, and the two would keep doing that
-   * to each other.
-   */
-  #claim(engineId: string, sid: string, limit: number): boolean {
-    const now = this.#o.clock();
-    const used = this.#slots.get(engineId) ?? new Map<string, number>();
-    this.#slots.set(engineId, used);
-    for (const [other, at] of used) if (now - at >= SLOT_IDLE_MS) used.delete(other);
-    if (!used.has(sid) && used.size >= limit) return false;
-    used.set(sid, now);
-    return true;
-  }
-
   // ---- Media ------------------------------------------------------------------------
 
   /** The session from memory, else (after a restart) from its row. */
@@ -557,8 +552,14 @@ export class StremioEngineModule implements OwnedEngineModule {
     return state;
   }
 
-  async fetchMedia(handle: EngineHandle, file: string, signal?: AbortSignal): Promise<Response> {
-    const { registry, logger } = this.#o;
+  async fetchMedia(
+    handle: EngineHandle,
+    file: string,
+    signal?: AbortSignal,
+    { viewer }: FetchMediaOptions = {},
+  ): Promise<Response> {
+    const { registry, logger, ids } = this.#o;
+    const { engineId } = handle;
     const entry = await registry.getStremio(handle.engineId);
     if (entry === undefined) throw new EngineSessionNotFoundError(handle);
     const { source, remux } = await this.#session(handle, entry.client.selfBase);
@@ -571,13 +572,20 @@ export class StremioEngineModule implements OwnedEngineModule {
       });
     }
     if (!hasTrackOf(remux, file)) return emptyResponse(404);
-    const log = logger.child({ engineId: handle.engineId, sid: handle.sid });
-    if (!this.#claim(handle.engineId, handle.sid, await this.#limitOf(entry))) {
+    const log = logger.child({ engineId, sid: handle.sid });
+    const limit = await this.#limitOf(entry);
+    const sid =
+      viewer !== undefined
+        ? this.#slots.forViewer(engineId, handle.sid, viewer, limit, () => ids.engineSession())
+        : this.#slots.claim(engineId, handle.sid, limit)
+          ? handle.sid
+          : undefined;
+    if (sid === undefined) {
       log.info('remux file refused: the engine plays as many sessions as it can');
       return emptyResponse(503);
     }
 
-    const res = await entry.client.file(handle.sid, file, source, { signal });
+    const res = await entry.client.file(sid, file, source, { signal });
     if (res.status !== 200) {
       const detail = (await stremioError(res, 'file')).detail ?? '';
       log.debug({ kind, detail }, 'stremio engine: a file failed');
@@ -670,14 +678,20 @@ export class StremioEngineModule implements OwnedEngineModule {
 
   // ---- Release ----------------------------------------------------------------------
 
-  #forgetState(handle: EngineHandle): void {
+  /** Returns the engine sessions its further viewers had: they have no row, and no retry. */
+  #forgetState(handle: EngineHandle): string[] {
     this.#sessions.delete(keyOf(handle.engineId, handle.sid));
     // The server needs no rest after a destroy: what it keeps of it gives way first.
-    this.#slots.get(handle.engineId)?.delete(handle.sid);
+    return this.#slots.end(handle.engineId, handle.sid);
+  }
+
+  /** Ends engine sessions as far as the server answers; it drops idle ones by itself. */
+  async #endAll({ client }: StremioEntry, sids: string[]): Promise<void> {
+    await Promise.all(sids.map((sid) => client.destroy(sid).catch(() => undefined)));
   }
 
   async release(handle: EngineHandle): Promise<void> {
-    this.#forgetState(handle);
+    const others = this.#forgetState(handle);
     if (this.#o.registry.isOnline(handle.engineId) === false) {
       await this.#releases.markPending(handle);
       throw new EngineTransportError(
@@ -687,6 +701,9 @@ export class StremioEngineModule implements OwnedEngineModule {
       );
     }
     try {
+      // Before the torrent they read is removed.
+      const entry = await this.#o.registry.getStremio(handle.engineId);
+      if (entry !== undefined) await this.#endAll(entry, others);
       await this.#deleteOnEngine(handle);
     } catch (err) {
       await this.#releases.markPending(handle);

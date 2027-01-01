@@ -1,8 +1,13 @@
 /**
  * The delivery choice for a player (okf:concept/delivery-modes): the rules, and
- * that a session only logs it.
+ * what a session that is transcoded logs of it.
  */
-import { CreateSessionSchema, type PlayerCapabilities } from '@multitap/api';
+import {
+  CreateSessionSchema,
+  type ParsedSource,
+  type PlayerCapabilities,
+  type SessionQuality,
+} from '@multitap/api';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SourceFacts } from '../src/engines/module.ts';
 import { sourceFacts } from '../src/engines/engine-module.ts';
@@ -10,6 +15,7 @@ import {
   bitDepthOf,
   chooseDelivery,
   containerOf,
+  remuxRuledOut,
   TYPICAL_PLAYERS,
   type DeliveryBlocker,
   type DeliveryQuestion,
@@ -55,6 +61,27 @@ const choose = (patch: Partial<DeliveryQuestion> = {}) =>
 
 const hevc = (video: object): SourceFacts =>
   source({ video: { codec: 'hevc', height: 2160, profile: 'Main 10', ...video } });
+
+describe('remuxRuledOut', () => {
+  it.each([
+    ['nothing in the name', {}, undefined, false],
+    ['a codec it takes', { codec: 'hevc', height: 2160, container: 'mkv' }, undefined, false],
+    ['a codec it lacks', { codec: 'av1' }, undefined, true],
+    ['a codec no remux has', { codec: 'xvid' }, undefined, true],
+    ['a container without an index', { container: 'ts' }, undefined, true],
+    ['too tall for every codec', { height: 4320 }, undefined, true],
+    ['too tall for its codec', { codec: 'h264', height: 2160 }, undefined, true],
+    ['taller than asked for', { height: 1080 }, { maxHeight: 720 }, true],
+    ['as tall as asked for', { height: 720 }, { maxHeight: 720 }, false],
+    ['HDR, whichever', { codec: 'hevc', hdr: 'dv' }, undefined, false],
+    ['HDR in a codec it has only in SDR', { codec: 'h264', hdr: 'hdr10' }, undefined, true],
+  ] as [string, ParsedSource, SessionQuality | undefined, boolean][])(
+    '%s',
+    (_name, parsed, quality, expected) => {
+      expect(remuxRuledOut(parsed, PLAYER, quality)).toBe(expected);
+    },
+  );
+});
 
 describe('chooseDelivery', () => {
   const cases: [
@@ -290,8 +317,9 @@ describe('a session', () => {
       notRemux: ['bit-depth', 'hdr-unknown'],
     });
     expect(JSON.stringify(line)).not.toContain('a-secret-name');
-    // Not part of the identity: the media is the same.
-    expect((await r.service.create(request)).created).toBe(false);
+    // Part of the identity: with an engine that remuxes, the media can differ.
+    expect((await r.service.create({ ...request, player: PLAYER })).created).toBe(false);
+    expect((await r.service.create(request)).created).toBe(true);
   });
 
   it('judges a source too tall to transcode, by the quality asked for and not the capped one', async () => {

@@ -1,8 +1,8 @@
 /**
  * Which delivery a source could have on a player (okf:concept/delivery-modes):
- * direct, else remux, else transcode. Pure. A request for `remux` is checked
- * with it; for any other it is only logged so far, and the session is
- * transcoded (okf:architecture/remux-engine, build order).
+ * direct, else remux, else transcode. Pure. It decides whether a source may be
+ * remuxed, for `remux` and for `auto` with a `player`; that it could play
+ * directly is only logged so far (okf:architecture/remux-engine, build order).
  *
  * It judges the source and the player alone. Whether an engine can remux, has
  * a slot, and accepts the source's keyframes is for the code that acts on it,
@@ -11,6 +11,7 @@
 import {
   HDR_FORMATS,
   type HdrFormat,
+  type ParsedSource,
   type Delivery,
   type PlayerAudioCodec,
   type PlayerCapabilities,
@@ -94,6 +95,8 @@ const WEBM_AUDIO: ReadonlySet<string> = new Set(['opus', 'vorbis']);
 
 /** Containers with the keyframe index a remux needs (okf:discovery/stremio-server-remux-trial). */
 const REMUX_CONTAINERS: ReadonlySet<PlayerContainer> = new Set(['mkv', 'webm', 'mp4']);
+/** The same, as file extensions. */
+const REMUX_EXTENSIONS: ReadonlySet<string> = new Set(['mkv', 'webm', 'mp4', 'm4v', 'mov']);
 /** Codecs that can go into fMP4 segments as they are. */
 const REMUX_CODECS: ReadonlySet<PlayerVideoCodec> = new Set(REMUX_VIDEO_CODECS);
 
@@ -273,6 +276,30 @@ export const PLAIN_PLAYER: PlayerCapabilities = {
   video: [H264],
   audio: [{ codec: 'aac', maxChannels: 2 }],
 };
+
+/**
+ * Whether the release name already says a remux won't do, so `auto` needn't
+ * have a second engine read the source to find out. A name that is wrong only
+ * costs the remux: the session is transcoded, as without one.
+ */
+export function remuxRuledOut(
+  parsed: ParsedSource,
+  player: PlayerCapabilities,
+  quality: SessionQuality | undefined,
+): boolean {
+  const { codec, container, hdr, height } = parsed;
+  if (container !== undefined && !REMUX_EXTENSIONS.has(container)) return true;
+  const entries = player.video.filter(
+    (entry) => REMUX_CODECS.has(entry.codec) && (codec === undefined || entry.codec === codec),
+  );
+  const fits = entries.some(
+    (entry) =>
+      (height === undefined || entry.maxHeight === undefined || height <= entry.maxHeight) &&
+      // Which format exactly is for the probe: Dolby Vision often has an HDR10 layer.
+      (hdr === undefined || (entry.hdr ?? []).length > 0),
+  );
+  return !fits || (height !== undefined && height > (quality?.maxHeight ?? height));
+}
 
 /** What the player has an engine copy and convert; undefined when it takes no codec a remux can carry. */
 export function remuxCodecs(player: PlayerCapabilities): Omit<RemuxRequest, 'accepts'> | undefined {

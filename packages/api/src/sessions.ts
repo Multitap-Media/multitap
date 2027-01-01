@@ -35,7 +35,7 @@ export const PLAYBACK_SESSION_STATUSES = [
 ] as const;
 export type PlaybackSessionStatus = (typeof PLAYBACK_SESSION_STATUSES)[number];
 
-/** Requested delivery: `auto` lets Multitap choose (`transcode`, or `direct` for a live source). */
+/** Requested delivery: `auto` lets Multitap choose (`transcode`, `remux` for a `player` that takes the source, or `direct` for a live one). */
 export const DELIVERY_REQUESTS = ['auto', ...DELIVERIES] as const;
 export type DeliveryRequest = (typeof DELIVERY_REQUESTS)[number];
 
@@ -222,7 +222,7 @@ export const PlaybackSessionSchema = z
     }),
     delivery: z.enum(DELIVERIES).meta({
       description:
-        'How media reaches players: `transcode`; `remux`, when the request asked for it: the video as it is, in HLS; or `direct` once a live source was chosen (it is proxied, not transcoded). Fixed once `ready`.',
+        'How media reaches players: `transcode`; `remux`: the video as it is, in HLS; or `direct` once a live source was chosen (it is proxied, not transcoded). With `auto` it can change until the session is `ready`, and so can `engineId`.',
     }),
     mediaEntry: z.enum(MEDIA_ENTRIES).meta({
       description:
@@ -243,7 +243,7 @@ export const PlaybackSessionSchema = z
     status: z.enum(PLAYBACK_SESSION_STATUSES),
     failureReason: z.string().optional().meta({
       description:
-        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap, or remuxes as many sessions as it can; try again shortly, `delivery-unavailable`: the source, the player or the engine rules out the delivery asked for; `transcode` may still play it), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
+        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap, or remuxes as many sessions as it can; try again shortly, `delivery-unavailable`: the source, the player or the engine rules out the delivery asked for; `transcode` may still play it. Only for `delivery: remux`, or an engine that has nothing else), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
       example: 'needs-prepare',
     }),
     progress: EngineStatusSchema.optional(),
@@ -273,7 +273,7 @@ export const CreateSessionSchema = z
     }),
     delivery: z.enum(DELIVERY_REQUESTS).optional().meta({
       description:
-        'Default `auto`: `transcode`, or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), suits one player per session, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.',
+        'Default `auto`: with a `player`, a `remux` when it takes the source and an engine can copy it, else `transcode`; without one `transcode`; or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), gives each viewer a session of their own on the engine, within its `liveConcurrency`, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.',
     }),
     mode: z.enum(SESSION_MODES).optional().meta({
       description:
@@ -285,7 +285,7 @@ export const CreateSessionSchema = z
     quality: SessionQualitySchema.optional(),
     player: PlayerCapabilitiesSchema.optional().meta({
       description:
-        "What the player can play, so that Multitap can choose the cheapest delivery for it. For `delivery: 'remux'` it says what may be copied, and is part of the session's identity; without it only 8-bit H.264 is, with stereo audio. For any other it isn't acted on yet: Multitap logs what it would choose, and the session is the same as without it.",
+        "What the player can play, so that Multitap can choose the cheapest delivery for it. With `auto` (mode `play`) it lets Multitap remux a source it takes, and transcode any other. When several players share the session, send what all of them can play, or leave it out for a transcode. For `delivery: 'remux'` it says what may be copied; without it only 8-bit H.264 is, with stereo audio. Part of the session's identity for both. That a source could play directly is only logged so far.",
     }),
     readyBy: timestamp.optional().meta({
       description:

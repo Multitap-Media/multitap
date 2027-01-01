@@ -33,7 +33,7 @@ export interface IdentityParts {
   profileId?: string | undefined;
   /** `full` counts, so a session to prepare and one to play now never share an identity. */
   mode?: 'play' | 'full' | undefined;
-  /** Only where it changes the media, which so far is a `remux`. */
+  /** Only where it can change the media: for `remux`, and for `auto` in mode `play`. */
   player?: PlayerCapabilities | undefined;
 }
 

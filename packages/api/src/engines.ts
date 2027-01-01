@@ -100,7 +100,7 @@ export const EngineInputSchema = z
     localAddon: engineFields.localAddon.optional(),
     kind: z.enum(ENGINE_KINDS).optional().meta({
       description:
-        "The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio` is the API of Stremio's own server, 4.25.0 or later, which copies video for `delivery: 'remux'` and plays nothing else.",
+        "The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio` is the API of Stremio's own server, 4.25.0 or later, which copies video for a `remux` and plays nothing else.",
     }),
     deliveries: z
       .array(z.enum(DELIVERIES))

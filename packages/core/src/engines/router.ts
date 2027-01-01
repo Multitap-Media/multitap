@@ -1,13 +1,14 @@
 /**
  * The engine module sessions and the gateway use: sends each call to the
  * module of the engine's kind (okf:architecture/remux-engine). It never
- * combines engines (okf:decision/engines-do-not-chain).
+ * chains engines (okf:decision/engines-do-not-chain).
  */
 import type { EngineKind } from '@multitap/api';
 import type {
   EngineHandle,
   EngineModule,
   EnginePrepareResult,
+  FetchMediaOptions,
   PrepareRequest,
   PrepareResult,
 } from './module.ts';
@@ -79,7 +80,7 @@ export class EngineRouter implements OwnedEngineModule {
     handle: EngineHandle,
     file: string,
     signal?: AbortSignal,
-    options?: { range?: string | undefined },
+    options?: FetchMediaOptions,
   ): Promise<Response> {
     return (await this.#moduleFor(handle.engineId)).fetchMedia(handle, file, signal, options);
   }

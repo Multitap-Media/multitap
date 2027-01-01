@@ -6,9 +6,12 @@ import type { CreateSession, PlayerCapabilities } from '@multitap/api';
 import type { Stream } from '@multitap/addon-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { putEngine } from '../src/engines/index.ts';
-import { SLOT_IDLE_MS, StremioEngineModule } from '../src/engines/stremio-module.ts';
+import { SLOT_IDLE_MS, VIEWER_IDLE_MS } from '../src/engines/remux-slots.ts';
+import { StremioEngineModule } from '../src/engines/stremio-module.ts';
+import { EngineTransportError } from '../src/engines/transport.ts';
 import { createMediaApp } from '../src/gateway/app.ts';
 import { createGatewayServices } from '../src/gateway/services.ts';
+import { REMUX_TRY_MS } from '../src/sessions/service.ts';
 import { avcC, colr, fakeMedia, FakeStremio, hvcC, type FakeMedia } from './fakes/stremio.ts';
 import { HOME_ENGINE, PUBLIC_DNS_GUARD } from './engine-fixture.ts';
 import { bearer } from './helpers.ts';
@@ -81,9 +84,9 @@ async function setup(
     return resolved;
   };
   /** A `GET` of a session's files, as a player with a token makes it. */
-  const viewer = async (id: string) => {
+  const viewer = async (id: string, subject = 'tv') => {
     const record = await r.repo.get(id);
-    const { token } = await gateway.tokens.mint(id, 'tv', record?.tokenEpoch ?? 0, 3_600_000);
+    const { token } = await gateway.tokens.mint(id, subject, record?.tokenEpoch ?? 0, 3_600_000);
     return (file: string) => media.request(`/media/${token}/${file}`);
   };
   const sidOf = async (id: string) => (await r.repo.get(id))?.sid ?? '';
@@ -392,6 +395,61 @@ describe('the engine’s limit', () => {
   });
 });
 
+describe('several viewers of one session', () => {
+  /** The engine session each request for `file` went to. */
+  const sidsOf = (copier: FakeStremio, file: string) =>
+    copier.requestsTo(`/${file}?`).map((path) => path.split('/')[2]);
+
+  it('each has an engine session of their own, the first the one it was prepared with', async () => {
+    const { r, copier, create, viewer, sidOf } = await setup();
+    copier.transcodeConcurrency = 2;
+    const { id } = await create(film());
+    const [a, b] = [await viewer(id, 'a'), await viewer(id, 'b')];
+    for (const get of [a, b, a, b]) expect((await get('video0/segment3.m4s')).status).toBe(200);
+    const [first, second, ...again] = sidsOf(copier, 'video0/segment3.m4s');
+    expect(first).toBe(await sidOf(id));
+    expect(second).not.toBe(first);
+    expect(again).toEqual([first, second]);
+    // A new session would end one of theirs.
+    expect(await create(film())).toMatchObject({ status: 'failed', failureReason: 'engine-busy' });
+    await r.service.release(id, 'request');
+    await r.settle();
+    expect(copier.alive).toEqual([]);
+    expect((await create(film())).status).toBe('ready');
+  });
+
+  it('a further one is refused while the others play, and no session is pushed out', async () => {
+    const { r, copier, create, viewer, sidOf } = await setup();
+    const { id } = await create(film());
+    const [a, b] = [await viewer(id, 'a'), await viewer(id, 'b')];
+    expect((await a('video0/segment3.m4s')).status).toBe(200);
+    // It may be the same person on a new token: let in, until the first is heard from.
+    expect((await b('video0/segment3.m4s')).status).toBe(200);
+    expect((await a('video0/segment4.m4s')).status).toBe(200);
+    expect((await b('video0/segment4.m4s')).status).toBe(502);
+    expect((await b('master.m3u8')).status).toBe(200);
+    expect(copier.alive).toEqual([await sidOf(id)]);
+    r.clock.advance(VIEWER_IDLE_MS);
+    expect((await b('video0/segment4.m4s')).status).toBe(200);
+  });
+
+  it('a torrent goes once every viewer’s session is ended', async () => {
+    const { r, copier, create, viewer } = await setup();
+    copier.transcodeConcurrency = 2;
+    copier.torrents.set(IH_GOOD, [{ name: 'film.mkv', length: 5 }]);
+    copier.media.set(`http://127.0.0.1:11470/${IH_GOOD}/0`, fakeMedia());
+    const { id, status } = await create(torrentStream(IH_GOOD));
+    expect(status).toBe('ready');
+    for (const name of ['a', 'b']) await (await viewer(id, name))('video0/segment1.m4s');
+    copier.requests.length = 0;
+    await r.service.release(id, 'request');
+    await r.settle();
+    const ends = copier.requests.map((path) => path.split('/').at(-1));
+    expect(ends.filter((end) => end === 'destroy')).toHaveLength(2);
+    expect(ends.at(-1)).toBe('remove');
+  });
+});
+
 describe('a session that goes on', () => {
   it('after the server forgot it, and after Multitap restarted', async () => {
     const { r, copier, create, viewer, sidOf } = await setup();
@@ -519,6 +577,189 @@ describe('auto-select', () => {
   });
 });
 
+describe('`auto` with a player', () => {
+  const auto = { delivery: 'auto', player: IPHONE } as const;
+
+  it('remuxes what the player takes', async () => {
+    const { r, create, viewer } = await setup();
+    const session = await create(film(), auto);
+    expect(session).toMatchObject({
+      status: 'ready',
+      engineId: 'copier',
+      delivery: 'remux',
+      mediaEntry: 'master.m3u8',
+    });
+    expect(session.quality).toBeUndefined();
+    expect(r.fake.requests).toEqual([]);
+    expect((await (await viewer(session.id))('video0/segment1.m4s')).status).toBe(200);
+    await r.service.release(session.id, 'request');
+  });
+
+  it.each([
+    ['without a player', { delivery: 'auto' }],
+    ['when a transcode is asked for', { delivery: 'transcode', player: IPHONE }],
+    ['in mode `full`', { ...auto, mode: 'full' }],
+    ['on a named engine that only transcodes', { ...auto, engine: 'home' }],
+    [
+      'for a player without a codec to copy',
+      { ...auto, player: { ...IPHONE, video: [{ codec: 'vp8' }] } },
+    ],
+  ] as [string, Partial<CreateSession>][])('never asks that engine %s', async (_name, extra) => {
+    const { copier, create } = await setup({ fake: { supportsPrepare: true } });
+    expect(await create(film(), extra)).toMatchObject({ engineId: 'home', delivery: 'transcode' });
+    expect(copier.requests).toEqual([]);
+  });
+
+  it('asks no second engine about a source its name rules out', async () => {
+    const { copier, create } = await setup();
+    const named = (title: string) => ({ url: FILM, name: 'Fake', title }) as Stream;
+    const session = await create(named('Film.2026.1080p.AV1.mkv'), auto);
+    expect(session).toMatchObject({ status: 'ready', delivery: 'transcode' });
+    expect(copier.requests).toEqual([]);
+    expect((await create(named('Film.2026.1080p.x265.mkv'), auto)).delivery).toBe('remux');
+  });
+
+  it('transcodes what can’t be copied, and never says it failed', async () => {
+    const { r, copier, create } = await setup({ media: { keyframes: [0, 13, 20] } });
+    const session = await create(film(), { ...auto, quality: { maxHeight: 1080 } });
+    expect(session).toMatchObject({
+      status: 'ready',
+      engineId: 'home',
+      delivery: 'transcode',
+      quality: { maxHeight: 1080 },
+    });
+    expect(copier.alive).toEqual([]);
+    expect(JSON.stringify(r.events)).not.toContain('"failed"');
+    expect(r.log.text()).toContain('no remux of this source; transcoding it');
+  });
+
+  it.each([
+    ['full', (c: FakeStremio) => (c.transcodeConcurrency = 1)],
+    ['gone', (c: FakeStremio) => (c.online = false)],
+    ['too old', (c: FakeStremio) => (c.version = '4.22.5')],
+    [
+      'at a loss for the source',
+      (c: FakeStremio) => {
+        c.media.clear();
+      },
+    ],
+  ] as [string, (c: FakeStremio) => void][])(
+    'transcodes when that engine is %s',
+    async (why, change) => {
+      const { copier, create } = await setup();
+      if (why === 'full') await create(film());
+      change(copier);
+      expect(await create(film(), auto)).toMatchObject({
+        status: 'ready',
+        engineId: 'home',
+        delivery: 'transcode',
+      });
+    },
+  );
+
+  it('goes to the next engine that remuxes when the first has no room', async () => {
+    const stremio = { a: new FakeStremio(), copier: new FakeStremio() };
+    stremio.a.media.set(FILM, fakeMedia());
+    const { r, create } = await setup({ stremio });
+    await create(film(), { engine: 'a' });
+    for (const id of ['a', 'copier']) {
+      r.registry.recordHealth(id, { online: true, lastSeen: 1, checkedAt: 1 });
+    }
+    // Paused just now: `a` has no load to see, but no slot either.
+    expect(await create(film(), auto)).toMatchObject({ engineId: 'copier', delivery: 'remux' });
+  });
+
+  it('doesn’t wait for long: past its time the source is transcoded', async () => {
+    const copier = new FakeStremio();
+    const { promise: waiting, resolve: asked } = Promise.withResolvers<undefined>();
+    const inner = copier.transport('copier');
+    copier.transport = () => ({
+      kind: 'lan',
+      request: (path, init) => {
+        if (!path.startsWith('/hlsv2/probe')) return inner.request(path, init);
+        asked(undefined);
+        return new Promise((_, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new EngineTransportError('copier', 'aborted', 'aborted'));
+          });
+        });
+      },
+    });
+    const { r } = await setup({ stremio: { copier } });
+    const { session } = await r.service.create({
+      item: MOVIE,
+      source: { key: r.list(film()) },
+      ...auto,
+    });
+    await waiting;
+    expect(r.attemptTimers.map((t) => t.ms)).toEqual([REMUX_TRY_MS]);
+    r.attemptTimers[0]?.fire();
+    await r.settle();
+    expect(await r.service.get(session.id)).toMatchObject({
+      status: 'ready',
+      delivery: 'transcode',
+    });
+  });
+
+  it('a release while it tries leaves nothing behind', async () => {
+    const { r, copier } = await setup();
+    const { session } = await r.service.create({
+      item: MOVIE,
+      source: { key: r.list(film()) },
+      ...auto,
+    });
+    await r.service.release(session.id, 'request');
+    await r.settle();
+    expect(copier.alive).toEqual([]);
+    expect(r.fake.sessions.size).toBe(0);
+  });
+
+  it('auto-select tries a remux of each source before its transcode, in order', async () => {
+    const { r, copier } = await setup();
+    r.auto(httpStream('first'), film());
+    const { session } = await r.service.create({ item: MOVIE, source: { auto: true }, ...auto });
+    await r.settle();
+    // `first` is unknown to the one engine and plays on the other: the order of the sources counts.
+    expect(await r.service.get(session.id)).toMatchObject({ delivery: 'transcode' });
+    expect(copier.requestsTo('film.mkv')).toEqual([]);
+  });
+
+  it('a full engine is refused only when it has to transcode', async () => {
+    const { r, copier, create } = await setup({
+      env: { MULTITAP_ENGINE_ADMISSION: 'reject' },
+      caps: { liveConcurrency: 1 },
+    });
+    const busy = await create(film(), { delivery: 'transcode' });
+    await r.service.touch(busy.id, 'segment');
+    const first = await create(film(), auto);
+    expect(first).toMatchObject({ status: 'ready', delivery: 'remux' });
+    await r.service.release(first.id, 'request');
+    copier.media.set(FILM, fakeMedia({ keyframes: [] }));
+    expect(await create(film(), auto)).toMatchObject({
+      status: 'failed',
+      failureReason: 'engine-busy',
+    });
+    // Known from the name that it has to: refused at once, as ever.
+    const av1 = { url: FILM, name: 'Fake', title: 'Film.1080p.AV1.mkv' } as Stream;
+    await expect(create(av1, auto)).rejects.toThrow('live concurrency');
+  });
+
+  it('on a named engine that only remuxes there is no fallback', async () => {
+    const { r, copier, create } = await setup();
+    expect(await create(film(), { ...auto, engine: 'copier' })).toMatchObject({
+      status: 'ready',
+      delivery: 'remux',
+    });
+    copier.media.set(FILM, fakeMedia({ keyframes: [] }));
+    r.clock.advance(SLOT_IDLE_MS);
+    expect(await create(film(), { ...auto, engine: 'copier' })).toMatchObject({
+      status: 'failed',
+      failureReason: 'delivery-unavailable',
+    });
+    expect(r.fake.requests).toEqual([]);
+  });
+});
+
 describe('the API', () => {
   const post = async (
     r: Awaited<ReturnType<typeof setup>>['r'],
@@ -537,7 +778,11 @@ describe('the API', () => {
   it('a 400 says why a remux, or a transcode, isn’t possible', async () => {
     const { r } = await setup();
     expect(await post(r, { delivery: 'remux', engine: 'home' })).toMatchObject({ status: 400 });
+    // Without `player`, `auto` is a transcode.
     expect((await post(r, { delivery: 'auto', engine: 'copier' })).detail).toContain('remux');
+    expect(await post(r, { engine: 'copier', mode: 'full', player: IPHONE })).toMatchObject({
+      status: 400,
+    });
     expect(await post(r, { delivery: 'remux', mode: 'full' })).toMatchObject({ status: 400 });
     const player = { containers: [], video: [{ codec: 'vp8' }], audio: [] };
     expect(await post(r, { delivery: 'remux', player })).toMatchObject({ status: 400 });
@@ -552,14 +797,6 @@ describe('the API', () => {
       status: 400,
       detail: 'No engine can remux.',
     });
-  });
-
-  it('`auto` still transcodes, and never on that engine', async () => {
-    const { r, copier, create } = await setup();
-    const session = await create(film(), { delivery: 'auto', player: IPHONE });
-    expect(session).toMatchObject({ status: 'ready', engineId: 'home', delivery: 'transcode' });
-    expect(copier.requests).toEqual([]);
-    expect(r.fake.masterRequests).toHaveLength(1);
   });
 
   it('the player is part of a remux’s identity, as it changes the media', async () => {

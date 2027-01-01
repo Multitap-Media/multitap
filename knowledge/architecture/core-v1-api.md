@@ -96,8 +96,9 @@ view of sessions and prepare jobs isn't built yet.
 
 - **Delivery** ([[concept/delivery-modes]]): the session's `delivery` says how its media is served.
   With `auto` core picks from the `player` capabilities, and without them it
-  transcodes. So far it always transcodes; `remux` is built for requests that
-  ask for it ([[architecture/remux-engine]]), and `direct` returns `501`.
+  transcodes. It picks a remux when an engine has
+  it and can copy the source ([[architecture/remux-engine]]), else a transcode;
+  `direct` returns `501`.
 - `mediaPath` is `/media/{token}/master.m3u8` for a transcode or remux session, and
   `/media/{token}/stream` for direct play. With `MULTITAP_MEDIA_PUBLIC_BASE` set
   (required whenever the media listener is public) the response also carries

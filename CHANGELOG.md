@@ -40,14 +40,17 @@ repository; their tags are not part of this repository's history.
   `player` says what may be copied; without it, 8-bit H.264 is. Some films can't
   be copied (MPEG-TS, and keyframes that lie wrong): those fail with the new
   `failureReason` `delivery-unavailable`, and nothing is transcoded instead.
-  `auto` never chooses a remux yet (okf:architecture/remux-engine). Migration
-  `0015_remux_sessions`.
+  Setting it up: `docs/stremio-engine.md`. Migration `0015_remux_sessions`
+  (okf:architecture/remux-engine).
 - **`POST /v1/sessions` takes an optional `player`:** the containers, video and
-  audio codecs, HDR formats and bitrate a player can play. Multitap compares it
-  with the engine's probe and logs which delivery it would choose (`direct`,
-  `remux` or `transcode`) and what ruled out the others. Except for
-  `remux`, nothing acts on it yet: the session is the same as without it (okf:concept/delivery-modes). At log
-  level `debug`, every probed source is also judged for a few typical players.
+  audio codecs, HDR formats and bitrate a player can play. With it, `auto`
+  (the default) remuxes a source the player takes when an engine can copy it,
+  and transcodes any other, at most 20 s later than before. The session's
+  `delivery` and `engineId` are final once it is `ready`. Nothing changes
+  without a `player` or without an engine of kind `stremio`. When several
+  players share a session, send what all of them play; each viewer gets an
+  engine session of their own, and counts for its limit. Multitap logs when a source
+  could have played directly, which isn't built yet (okf:concept/delivery-modes).
 
 ## 0.2.5 (2026-12-30)
 

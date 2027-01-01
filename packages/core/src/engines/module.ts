@@ -143,6 +143,8 @@ export type PrepareResult =
       tracks?: SessionTracks;
       /** A live source, proxied and not transcoded: no quality, no tracks, no engine HLS session. */
       live?: boolean;
+      /** The video is copied, as {@link PrepareRequest.remux} asked. */
+      remux?: boolean;
     }
   | { ok: false; reason: UnplayableEngineReason; retryable: boolean };
 
@@ -157,6 +159,13 @@ export type EnginePrepareResult =
   | { kind: 'no-duration' }
   /** The prepared session wouldn't fit the engine's segment cache cap. */
   | { kind: 'too-large' };
+
+export interface FetchMediaOptions {
+  /** For a live segment. */
+  range?: string | undefined;
+  /** Who asks: the media token's subject. An engine that works on one position per session keeps viewers apart by it. */
+  viewer?: string | undefined;
+}
 
 export interface EngineModule {
   /**
@@ -197,7 +206,7 @@ export interface EngineModule {
     handle: EngineHandle,
     file: string,
     signal?: AbortSignal,
-    options?: { range?: string | undefined },
+    options?: FetchMediaOptions,
   ): Promise<Response>;
 
   /**
