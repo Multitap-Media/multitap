@@ -21,11 +21,17 @@ import {
   SubtitleListSchema,
   type AddonStatus,
   type CatalogRef,
+  type MetaPreview,
   type SearchSource,
   text,
 } from '@multitap/api';
-import type { ExtraProp, ExtraValue, ManifestCatalog } from '@multitap/addon-protocol';
-import { addonStatus, type CatalogEntry } from '../../addons/index.ts';
+import type {
+  ExtraProp,
+  ExtraValue,
+  ManifestCatalog,
+  MetaItemPreview,
+} from '@multitap/addon-protocol';
+import { addonStatus, needsConfiguration, type CatalogEntry } from '../../addons/index.ts';
 import { metaDetailView, metaPreviewView } from '../../addons/meta-view.ts';
 import { defaultEngineId, getEngine, NoDefaultEngineError } from '../../engines/index.ts';
 import { randomIds } from '../../lib/ids.ts';
@@ -550,6 +556,20 @@ export function registerBrowseRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
     deps.logger.info({ reqId, route, ...counts }, 'browse result');
   };
 
+  /** Catalog items as clients see them, with `noMeta` on those no addon has details of. */
+  const previewViews = async (): Promise<(items: readonly MetaItemPreview[]) => MetaPreview[]> => {
+    const index = await deps.addons.collection.index();
+    const { safety } = await rankingStore(deps).effective();
+    return (items) =>
+      items.map((item) => {
+        const view = metaPreviewView(item, safety);
+        const served = index
+          .match({ resource: 'meta', type: item.type, id: item.id })
+          .some((addon) => !needsConfiguration(addon));
+        return served ? view : { ...view, noMeta: true };
+      });
+  };
+
   app.openapi(catalogsRoute, async (c) => {
     const index = await deps.addons.collection.index();
     const catalogs = index.catalogs().map((entry): CatalogRef => ({
@@ -597,11 +617,8 @@ export function registerBrowseRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
       items: outcome.items.length,
       notOk: notOk([status]),
     });
-    const { safety } = await rankingStore(deps).effective();
-    return c.json(
-      { metas: outcome.items.map((item) => metaPreviewView(item, safety)), addon: status },
-      200,
-    );
+    const previews = await previewViews();
+    return c.json({ metas: previews(outcome.items), addon: status }, 200);
   });
 
   app.openapi(searchRoute, async (c) => {
@@ -617,7 +634,7 @@ export function registerBrowseRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
       throw new ProblemError(400, `At most ${String(SEARCH_MAX_TYPES)} types can be given.`);
     }
     const index = await deps.addons.collection.index();
-    const { safety } = await rankingStore(deps).effective();
+    const previews = await previewViews();
     const targets = searchTargets(
       index.catalogs(),
       query.q,
@@ -652,7 +669,7 @@ export function registerBrowseRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
             catalogName: entry.name ?? null,
             type: entry.type,
             skip,
-            metas: outcome.items.map((item) => metaPreviewView(item, safety)),
+            metas: previews(outcome.items),
             addon: addonStatus(outcome),
           };
         } finally {

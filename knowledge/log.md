@@ -1,4 +1,5 @@
 ## 2027-01-01
+* **Update**: Catalog and search items carry `noMeta` when no addon serves meta for them. Updated `architecture/normalized-addon-types.md` and `architecture/core-v1-api.md`.
 * **Update**: Multitap 0.2.6 released (engine kinds, remux through Stremio's server, `player`; `/v1` only gains fields, so a patch). Updated `process/core-release.md` (the `v0.2.6` tag) and `architecture/remux-engine.md`.
 * **Update**: CI checks this bundle (`okf validate knowledge --strict --drift`, a job of its own in `.github/workflows/ci.yml`). Updated `architecture/toolchain.md`.
 * **Update**: `decision/engines-do-not-chain.md` is revised (maintainer): engines still never chain, but one engine per session is no longer a rule. Its title and description changed, with the `decision/index.md` and `project-map.md` entries.

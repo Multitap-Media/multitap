@@ -23,7 +23,8 @@ generated from them ([[architecture/core-api-testing]]); the listing below is a 
 
 ```
 GET    /v1/catalogs                                              CatalogRef[]
-GET    /v1/catalog/:addonId/:type/:id?search=&skip=&genre=       MetaPreview[] (flags: ['destructive'] on action-like items, okf:concept/source-ranking)
+GET    /v1/catalog/:addonId/:type/:id?search=&skip=&genre=       MetaPreview[] (flags: ['destructive'] on action-like items, okf:concept/source-ranking;
+                                                                 noMeta: true on items no addon has details of)
 GET    /v1/search?q=&type=&types=&skip=                          SearchResult: every catalog with a `search` extra, one source per catalog
                                                                  (addon status each; failures reported, not fatal); skip pages catalogs that declare it
 GET    /v1/meta/:type/:id                                        MetaDetail

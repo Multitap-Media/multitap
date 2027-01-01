@@ -83,7 +83,19 @@ const metaPreviewFields = {
   flags: ItemFlagsSchema.optional(),
 };
 
-export const MetaPreviewSchema = z.object(metaPreviewFields).meta({ id: 'MetaPreview' });
+export const MetaPreviewSchema = z
+  .object({
+    ...metaPreviewFields,
+    noMeta: z
+      .literal(true)
+      .optional()
+      .meta({
+        description:
+          'Present (true) when no enabled addon serves meta for this type and id, so `GET /v1/meta/{type}/{id}` has nobody to ask: ' +
+          "a list's title card, say, or an id only the addon's own source knows. The item stays listed.",
+      }),
+  })
+  .meta({ id: 'MetaPreview' });
 export type MetaPreview = z.infer<typeof MetaPreviewSchema>;
 
 export const CatalogPageSchema = z

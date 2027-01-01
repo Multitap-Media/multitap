@@ -2,6 +2,7 @@ import {
   CatalogPageSchema,
   CatalogRefSchema,
   MetaResultSchema,
+  SearchResultSchema,
   SourceListSchema,
   SubtitleListSchema,
   type SourceList,
@@ -222,6 +223,69 @@ describe('GET /v1/catalog/{addonId}/{type}/{id}', () => {
         dropped: 0,
       },
     });
+  });
+});
+
+describe('noMeta on catalog and search items', () => {
+  const card = { id: 'list_header_1', type: 'movie', name: 'Trending' };
+  const film = { id: 'tt1160419', type: 'movie', name: 'Dune' };
+  const odd = { id: 'tt1160419', type: 'collection', name: 'Dune films' };
+  /** An addon with catalogs alone, whose lists begin with a title card. */
+  const lists = {
+    fixture: 'cinemeta',
+    manifest: {
+      id: 'dev.multitap.fake-lists',
+      name: 'Lists',
+      resources: ['catalog'],
+      catalogs: [
+        { type: 'movie', id: 'slot', name: 'Tonight', extra: [{ name: 'skip' }] },
+        { type: 'movie', id: 'find', name: 'Find', extra: [{ name: 'search', isRequired: true }] },
+      ],
+    },
+    routes: {
+      'catalog/movie/slot': { metas: [card, film, odd] },
+      'catalog/movie/find/search=dune': { metas: [card, film] },
+    },
+  } satisfies FakeAddonOptions;
+
+  it('marks the items no enabled addon serves meta for, and keeps them listed', async () => {
+    const t = await setup();
+    const { record } = await t.install(lists);
+    const cinemeta = await t.install({ fixture: 'cinemeta', manifest: { catalogs: [] } });
+    const marks = async () =>
+      CatalogPageSchema.parse(
+        (await t.get(`/v1/catalog/${record.id}/movie/slot`)).json(),
+      ).metas.map((meta) => [meta.name, meta.noMeta]);
+
+    expect(await marks()).toEqual([
+      ['Trending', true],
+      ['Dune', undefined],
+      ['Dune films', true],
+    ]);
+    const search = SearchResultSchema.parse((await t.get('/v1/search?q=dune')).json());
+    expect(search.sources.map((s) => s.metas.map((meta) => meta.noMeta))).toEqual([
+      [true, undefined],
+    ]);
+
+    await t.addons.collection.setEnabled(cinemeta.record.id, false);
+    expect(await marks()).toEqual([
+      ['Trending', true],
+      ['Dune', true],
+      ['Dune films', true],
+    ]);
+  });
+
+  it('counts no addon that still has to be configured', async () => {
+    const t = await setup();
+    const { record } = await t.install(lists);
+    await t.install({
+      fixture: 'cinemeta',
+      manifest: { catalogs: [], behaviorHints: { configurationRequired: true } },
+    });
+    const page = CatalogPageSchema.parse(
+      (await t.get(`/v1/catalog/${record.id}/movie/slot`)).json(),
+    );
+    expect(page.metas.map((meta) => meta.noMeta)).toEqual([true, true, true]);
   });
 });
 

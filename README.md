@@ -635,6 +635,9 @@ these; higher is better, penalties are subtracted.
 | `safety` | `titlePatterns` | `delete all`, `remove all`, `clear all`, `wipe`, `purge all`, `format` | Plain phrases (whole words, any case) in an item's name or a source's name or description that flag it `destructive` |
 | | `idPrefixes` | none | Item ids starting with one of these are flagged `destructive`, with all their sources |
 
+**`noMeta: true`** on a catalog or search item means that no enabled addon serves
+meta for its type and id, such as a list's title card: it has no details to open.
+
 **Flagged items** carry `flags: ["destructive"]` in catalogs, search, meta and
 source lists (`explain` names the matching setting). Nothing is hidden and
 scores don't change, but auto-select never picks a flagged source: with only

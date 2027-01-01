@@ -16,7 +16,7 @@ Source of truth , in `packages/api`.
 
 ```ts
 CatalogRef     { addonId, type, id, name, extraSupported[] }
-MetaPreview    { type, id, name, poster, year?, … }
+MetaPreview    { type, id, name, poster, year?, …, noMeta?: true }
 MetaDetail     { …, videos?: Episode[], links, trailers }
 SourceCandidate {
   key: string                // core-side lookup to the raw Stream
@@ -36,6 +36,8 @@ SourceCandidate {
 ```
 
 URLs in the meta views (and an addon's manifest `logo`) are filtered by scheme in core (`addons/meta-view.ts`), since a client may load or follow them: `poster`, `background`, `logo` and episode `thumbnail` must be http(s), and `links[].url` http(s) or `stremio:`. Anything else (`javascript:`, `data:`, …) is left out. A `stremio:` link that carries an `http:`/`https:` URL (a manifest URL can hold an addon's configuration) is dropped too, looking through up to eight layers of percent-encoding; one still encoded after that is dropped as well.
+
+**`noMeta`** is on a catalog or search item when no enabled, configured addon serves meta for its type and id (the capability index decides; nobody is asked), so `GET /v1/meta` has no one to ask. Catalog addons list such items: a title card in front of a list, or an id of their own source. Like destructive items ([[decision/destructive-items-flagged]]) they stay listed, and the client decides. It is a field of its own and not an `ItemFlags` value, on its merits and not only for compatibility: flags are safety warnings, and auto-select passes over a source with any of them; sources share the enum, where `noMeta` could never apply; and it depends on which addons are enabled, not on the item. An addon that serves meta for its own cards (an error notice, say) is not caught.
 
 Clients only ever see `SourceCandidate`s. Raw `Stream` objects stay in core. stremio-core's `StreamSource` also has archive (`Rar`, `Zip`, `Zip7`, `Tgz`, `Tar`), `Nzb` and `PlayerFrame` variants; they're parsed and listed with `unplayableReason: 'unsupported'` until the engine module handles them ([[architecture/engine-prepare-stream]], [[architecture/engine-module]]).
 
