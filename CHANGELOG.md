@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.2.7 (2027-01-01)
+
 ### Added
 
 - **`noMeta` on catalog and search items:** present (`true`) when no enabled
