@@ -7,7 +7,7 @@ generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T12:00:00Z" }
 status: draft
 ---
 
-A proposal written on 2026-12-31 from the code at 0.2.5 and Rivulet Engine at `8b2cb84`. Nothing here is built or decided. The design is [[concept/delivery-modes]]; this lists what to build, in what order, and where the plan departs from that design. Direct play needs no engine change and no second engine.
+A proposal written on 2026-12-31 from the code at 0.2.5 and Rivulet Engine at `8b2cb84`. Step 1, and the `player` of step 3, are built ([[concept/delivery-modes]]); the rest isn't built or decided. The design is [[concept/delivery-modes]]; this lists what to build, in what order, and where the plan departs from that design. Direct play needs no engine change and no second engine.
 
 **Order (owner, 2026-12-31):** remux probably gets more use first. The first client is mostly a browser app for now, and iPhones stay on it, since iOS has no practical sideloading. Its Android player (Media3) makes direct play useful, for fewer people at first. So remux is looked at first, and step 1's measurement should count what remux would give as well as direct play.
 
@@ -53,14 +53,14 @@ Remux is where browsers gain; direct play is for native players. Dolby Vision pr
 
 Each step is one pull request.
 
-1. **Measure.** A pure `chooseDelivery(probe, source, player, quality)` with table-driven tests, and a debug-level log of what it would have chosen for a few fixed player profiles (Chrome, Safari, a native player). Codec and container only, never names or URLs. Run it on real use. *It sizes direct play and remux for each kind of player.*
+1. **Measure.** A pure `chooseDelivery(probe, source, player, quality)` with table-driven tests, and a debug-level log of what it would have chosen for a few fixed player profiles (Chrome, Safari, a native player). Codec and container only, never names or URLs. Run it on real use. *It sizes direct play and remux for each kind of player.* Built 2027-01-01; the run on real use is still to do.
 2. **Serve it: explicit `delivery: 'direct'`.**
    - Engine module: a direct branch in `#prepare` beside `goLive`, storing a row marked direct (a new column and migration), with no master request and no warm-up. `fetchMedia(handle, 'stream', …, { range })` rebuilds the engine path from the stored source and adds the proxy password at request time. Release deletes only the row.
    - A plain `url` source passes the same private-host check as live before it goes to `/proxy/stream` ([[architecture/addon-private-host-guard]]).
    - Gateway: allow `stream` for direct sessions only, and no HLS name on them. Pass on one `Range`, and `206`, `416`, `Content-Range`, `Content-Length` and `Accept-Ranges`; expose the last to CORS. Answer `HEAD`. Cancel upstream when the viewer leaves.
    - The hazards below.
    - The fake engine: ranges on torrents and `/proxy/stream`, a source that ignores `Range`, and one that fails mid-body.
-3. **Choose it: `player` and `auto`.** An optional `player` on `POST /v1/sessions`: `containers`, `video` (codec, profiles, `maxHeight`, `maxBitDepth`, `hdr`), `audio` (codec, `maxChannels`), `maxBitrate`, `trackSelection`. It joins the session identity only when given, so stored identities still match.
+3. **Choose it: `player` and `auto`.** An optional `player` on `POST /v1/sessions`: `containers`, `video` (codec, profiles, `maxHeight`, `maxBitDepth`, `hdr`), `audio` (codec, `maxChannels`), `maxBitrate`, `trackSelection`. It is accepted since step 1 and only logged; once it changes the delivery it joins the session identity, only when given, so stored identities still match.
 4. **Rank for it.** Auto-select passes over sources above `liveMaxHeight` and scores transcoding cost. With `player`, a likely direct source (from its parsed name) is playable at any height the player takes and has no tone-mapping penalty. Until this step, 4K direct play works for a picked source only.
 
 Each step updates the README, `CHANGELOG.md`, `ROADMAP.md`, [[concept/delivery-modes]], [[architecture/media-gateway]], [[architecture/playback-session]] and, for steps 2 and 3, [[architecture/core-v1-api]].

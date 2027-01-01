@@ -21,6 +21,7 @@ import {
   type EngineStatus,
   type HighResPolicy,
   type PlaybackSession,
+  type PlayerCapabilities,
   type ReleaseReason,
   type SessionItem,
   type SessionQuality,
@@ -29,7 +30,7 @@ import {
 } from '@multitap/api';
 import type { Stream } from '@multitap/addon-protocol';
 import type { BitrateRung, Config } from '../config.ts';
-import type { EngineHandle, EngineModule, PrepareResult } from '../engines/module.ts';
+import type { EngineHandle, EngineModule, PrepareResult, SourceFacts } from '../engines/module.ts';
 import { NoDefaultEngineError } from '../engines/index.ts';
 import type { EventBus } from '../events/bus.ts';
 import type { Clock } from '../lib/clock.ts';
@@ -41,6 +42,7 @@ import { chooseAudioTrack, resolvePreferredLanguages } from '../selection/langua
 import { sortByRank } from '../selection/rank.ts';
 import type { StreamStore } from '../selection/stream-store.ts';
 import type { SubtitleHints } from '../subtitles/index.ts';
+import { chooseDelivery, containerOf, TYPICAL_PLAYERS } from './delivery.ts';
 import { sessionIdentity } from './identity.ts';
 import { PrepareJobs } from './prepare-jobs.ts';
 import type { PlaybackSessionRecord, SessionRepository } from './repository.ts';
@@ -334,7 +336,20 @@ interface Job {
    * the request left the delivery to Multitap and isn't a preparation.
    */
   allowLive: boolean;
+  /** For the delivery choice (`sessions/delivery.ts`), which is only logged so far. */
+  choice: {
+    requested: 'auto' | 'transcode';
+    player: PlayerCapabilities | undefined;
+    /** As requested, not capped at what the engine transcodes. */
+    quality: SessionQuality | undefined;
+  };
 }
+
+/** Audio languages for the session's start track, most wanted first. */
+const wantedAudio = (job: Pick<Job, 'audioLanguage' | 'preferredLanguages'>): readonly string[] =>
+  job.audioLanguage === undefined
+    ? job.preferredLanguages
+    : [job.audioLanguage, ...job.preferredLanguages];
 
 export class SessionService {
   readonly #o: SessionServiceDeps;
@@ -630,6 +645,7 @@ export class SessionService {
         // The request's, else the profile's choice for the item (P1).
         audioLanguage: request.audioLanguage ?? state?.audioLanguage ?? undefined,
         allowLive: delivery === 'auto' && mode === 'play',
+        choice: { requested: delivery, player: request.player, quality: request.quality },
       };
       this.#jobs.set(record.id, job);
       // stop() came while the record was written: it resolves nothing (start()
@@ -1206,6 +1222,9 @@ export class SessionService {
       minDurationSec: this.#o.streams.get(key)?.minDurationSec,
       ...(record.requestedQuality === null ? {} : { quality: record.requestedQuality }),
       signal,
+      onSource: (source) => {
+        this.#logChoice(record, job, source);
+      },
       onStatus: (status) => {
         // An abandoned attempt (timed out, released) reports nothing more.
         if (signal.aborted) return;
@@ -1216,6 +1235,54 @@ export class SessionService {
         });
       },
     });
+  }
+
+  /**
+   * Logs the delivery a probed source could have: at `info` for the request's
+   * `player`, at `debug` for some typical players. Nothing acts on it yet.
+   * Codecs and the container only, never names or URLs.
+   */
+  #logChoice(record: PlaybackSessionRecord, job: Job, source: SourceFacts): void {
+    const { player, requested, quality } = job.choice;
+    const audioTrack = chooseAudioTrack(source.tracks.audio, wantedAudio(job));
+    const facts = {
+      sessionId: record.id,
+      container: containerOf(source),
+      video: source.video,
+      audio: source.tracks.audio.map((t) => t.codec),
+    };
+    if (player !== undefined) {
+      const choice = chooseDelivery({
+        source,
+        player,
+        requested,
+        mode: record.mode,
+        quality,
+        audioTrack,
+      });
+      this.#o.logger.info(
+        {
+          ...facts,
+          wouldChoose: choice.delivery,
+          notDirect: choice.notDirect,
+          notRemux: choice.notRemux,
+        },
+        'delivery choice for the player (not acted on)',
+      );
+    }
+    if (!this.#o.logger.isLevelEnabled('debug')) return;
+    // What the source itself allows: the request's own limits are left out.
+    const wouldChoose = Object.fromEntries(
+      Object.entries(TYPICAL_PLAYERS).map(([name, typical]) => [
+        name,
+        chooseDelivery({ source, player: typical, requested: 'auto', mode: 'play', audioTrack })
+          .delivery,
+      ]),
+    );
+    this.#o.logger.debug(
+      { ...facts, wouldChoose },
+      'delivery choice for typical players (not acted on)',
+    );
   }
 
   async #commitReady(
@@ -1238,11 +1305,8 @@ export class SessionService {
       // The engine can't choose the default audio rendition (server-go marks the
       // file's default), so Multitap resolves the wanted language to an index the
       // client selects: the request's audioLanguage, then its preferred languages.
-      const wanted =
-        job.audioLanguage === undefined
-          ? job.preferredLanguages
-          : [job.audioLanguage, ...job.preferredLanguages];
-      const audioTrack = tracks === null ? undefined : chooseAudioTrack(tracks.audio, wanted);
+      const audioTrack =
+        tracks === null ? undefined : chooseAudioTrack(tracks.audio, wantedAudio(job));
       await this.#o.repo.setChosen(
         id,
         {

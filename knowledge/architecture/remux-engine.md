@@ -7,10 +7,11 @@ generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:30Z" }
 code_refs:
   - "packages/core/src/engines/kinds.ts"
   - "packages/core/src/engines/router.ts"
+  - "packages/core/src/sessions/delivery.ts"
 status: draft
 ---
 
-A proposal, of which build step 2 (engine kinds) is built. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
+A proposal, of which build steps 2 (engine kinds) and 3 (the choice, logged only) are built. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
 
 ## The idea
 
@@ -47,16 +48,18 @@ The registry builds a client by `kind`. Health becomes a method of the client, b
 
 ## The Stremio adapter
 
-- **Sources.** A plain URL goes in as `mediaURL`. Torrents use the server's own `/{infoHash}/create` and `/{infoHash}/{idx}`, whose API Rivulet follows. Sources with `proxyHeaders` use its own `/proxy`, which has another format than Rivulet's. Only plain URLs have been tried; the others are refused until they have, and another engine plays them.
+- **Sources.** A plain URL goes in as `mediaURL`. Torrents use the server's own `/{infoHash}/create` and `/{infoHash}/{idx}`, whose API Rivulet follows. Sources with `proxyHeaders` use its own `/proxy`, which has another format than Rivulet's. All three were copied in the trial. A torrent create needs the adapter's own time limit, as an unknown torrent never answers.
 - **Create.** `GET /hlsv2/{sid}/master.m3u8` with `mediaURL`, `videoCodecs`, `audioCodecs` and `maxAudioChannels`. Every later request repeats the query. The server drops a session idle for two to four minutes, and the query lets any request bring it back, so pauses need no keepalive.
 - **Never a silent transcode.** The server decides to re-encode on its own, and answers as if nothing happened. Before creating, the adapter reads `GET /hlsv2/probe?samples=1` and applies the server's own rules; a source that fails them isn't a remux source there:
   - key samples must exist: MKV, WebM and MP4 with an index, and not MPEG-TS;
   - no gap between keyframes over 12 s;
+  - a codec fMP4 can hold: H.264, HEVC, VP9 and AV1 were copied, VP8 was not;
   - no keyframe under 20 frames from its neighbour where joining it would make a segment longer than 12 s. This one refuses ordinary films: 2 of the 7 real MKV files tried.
 - **ffmpeg version.** Its transcode path uses `-vsync`, which ffmpeg 9.1 no longer has. Copying works there; an unplanned transcode fails, which suits us.
 - **Playlists.** Check every child against the known names, strip its query, and answer `502` if anything else is in it (as live does). Raise the last `EXTINF` so the total is the probed duration. Replace `BANDWIDTH` with the source's average from the probe.
 - **HEVC.** Relabel `hev1` as `hvc1` in `video0/init.mp4`.
-- **Release.** `GET /hlsv2/{sid}/destroy`. A destroyed id answers `500` until it ages out, so every remux session mints a new `sid` and never reuses a row's. Destroying an unknown id also answers `500`; both count as released.
+- **Late audio.** Remove an empty edit from `audioN/init.mp4`: the segment times already hold the delay, so it would count twice.
+- **Release.** `GET /hlsv2/{sid}/destroy`. A destroyed id answers `500` until it ages out, so every remux session mints a new `sid` and never reuses a row's. Destroying an unknown id also answers `500`; both count as released. A torrent stays loaded after it: the adapter also sends `GET /{infoHash}/remove` once no other session uses that torrent.
 - **Errors.** Everything is a `500`; the adapter reports it as `502`.
 - **Health.** `GET /heartbeat`, then `GET /settings` for `serverVersion` and `transcodeConcurrency`. A version below 4.25.0 is refused for remux (the HEVC timing bug).
 
@@ -64,7 +67,7 @@ The registry builds a client by `kind`. Health becomes a method of the client, b
 
 - **Sessions.** `transcodeConcurrency` is 1 by default: a second session destroys the first, with no error for either. So the limit is hard, unlike `liveConcurrency` today. The slots are the lower of that setting and the engine's `liveConcurrency`. A slot stays taken while a session is in use and for four minutes after its last request or release. Multitap reads the setting and warns when it is lower than configured; the operator raises it.
 - **Several instances** work, as separate engines, and cost little: about 90 to 110 MB of memory each and no measurable CPU. They add ports, settings and processes to run, so one instance with a higher `transcodeConcurrency` is the default advice. More instances are for other hosts, or to keep one crash from ending every session.
-- **Positions.** `transcodeTrackConcurrency` is also 1: one ffmpeg per track kind and session. Two viewers at different positions, or on different audio tracks, would keep restarting it. Remux suits one player per session; parties keep `transcode`. (A server session per viewer would lift this, at one ffmpeg each, without more instances.)
+- **Positions.** `transcodeTrackConcurrency` is also 1: one ffmpeg per track kind and session. Two viewers at different positions cancel each other's segments: in the trial nearly every request failed with `500`. Remux suits one player per session; parties keep `transcode`. (A server session per viewer would lift this, at one ffmpeg each, without more instances.)
 
 ## Choosing
 
@@ -96,9 +99,9 @@ The rules are those of [[process/direct-play-plan]], with one more step for `aut
 
 Each is one pull request, except the first.
 
-1. **Finish the trial, no code in Multitap:** an HTTPS link, a torrent, `proxyHeaders`, 4K HDR on a screen, audio switching and subtitles on an iPhone, two hours without a break. It can run beside steps 2 and 3, and must pass before step 4.
+1. **Finish the trial, no code in Multitap** (passed 2027-01-01, [[discovery/stremio-server-remux-trial]]): an HTTPS link, a torrent, `proxyHeaders`, 4K HDR, audio switching and subtitles on an iPhone with hls.js, two hours of playback. A real debrid link and Linux are still to be tried, with step 4.
 2. **Engine kinds** (built 2027-01-01, unreleased): `EngineRouter`, the `kind` and `deliveries` of a descriptor (migration 0014), and a health check per client. Rivulet engines behave as before. Registering a `stremio` engine answers `501` until step 4. Trying other engines for a delivery comes with step 5.
-3. **`player` and the choice function,** logged but not acted on. Shared with direct play, whose step 1 it replaces.
+3. **`player` and the choice function** (built 2027-01-01, unreleased), logged but not acted on ([[concept/delivery-modes]]). Shared with direct play, whose step 1 it replaces. It logs at `debug` what typical players would get, for a check on real use. `player` joins the session identity in step 5, when it first changes the media.
 4. **Explicit `delivery: 'remux'`:** the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists).
 5. **`auto` chooses remux,** with the fallback to another engine.
 6. **Deployment guide,** with the warnings above. Then the client can ask for it.
@@ -111,7 +114,7 @@ No source URL or password in any response or log. Two sessions at a limit of one
 
 ## Questions for the maintainer
 
-1. When a request names no engine, may Multitap use one other than the default? *Suggested: yes; otherwise every client has to know which engine remuxes.*
+1. When a request names no engine, may Multitap use one other than the default? **Yes** (owner, 2027-01-01): it may choose freely.
 2. May Multitap raise `transcodeConcurrency` itself through `POST /settings`? *Suggested: no; it warns, and the operator owns the engine's settings.*
 3. Should a party whose players can all decode the source ever use remux? *Suggested: not with this engine, because of the one-position limit.*
 

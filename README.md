@@ -97,7 +97,9 @@ other app. It's the API contract that matters.
   proxy.
 
 Not built yet: direct play and remux of a source that isn't live
-(`delivery: 'direct' | 'remux'` gets `501`). Known
+(`delivery: 'direct' | 'remux'` gets `501`). A session create may already say
+what its `player` can play; Multitap logs the delivery it would choose and
+transcodes as before. Known
 limits found with real engines and addons (a bad probe cached by the engine,
 anime ids that no stream addon accepts), the untested standalone TLS routes and
 everything else outstanding are in [ROADMAP.md](ROADMAP.md).

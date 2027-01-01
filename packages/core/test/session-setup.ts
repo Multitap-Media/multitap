@@ -54,6 +54,7 @@ export interface RigOptions {
   realEngine?: boolean;
   /** Wraps the engine transport (to fail or stall chosen requests). */
   transport?: (inner: EngineTransport) => EngineTransport;
+  logLevel?: 'debug' | 'info';
 }
 
 export interface Rig {
@@ -103,7 +104,7 @@ export async function sessionRig(options: RigOptions = {}): Promise<Rig> {
     },
     ...options.fake,
   });
-  const log = memoryLogger('info');
+  const log = memoryLogger(options.logLevel ?? 'info');
   const clock = manualClock();
   const config = loadConfig({
     NODE_ENV: 'test',

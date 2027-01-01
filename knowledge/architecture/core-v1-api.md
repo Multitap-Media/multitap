@@ -36,9 +36,10 @@ GET    /v1/subtitles/:type/:videoId?videoHash=&videoSize=&filename=
                                                                  addon subtitles, served as WebVTT; the optional file hints go to the addons as extras
 GET    /v1/subtitles/file/:file?offsetMs=                        one subtitle file as WebVTT, for server-side clients (session tracks use the media token)
 
-POST   /v1/sessions        { key?, item, source: {key} | {auto: true}, engine?, delivery?, mode?, highRes?, quality?, readyBy?, retainUntil?, preferredLanguage?, audioLanguage?, profileId? }
+POST   /v1/sessions        { key?, item, source: {key} | {auto: true}, engine?, delivery?, mode?, highRes?, quality?, player?, readyBy?, retainUntil?, preferredLanguage?, audioLanguage?, profileId? }
                                                                  → 201 PlaybackSession, status 'resolving'; 200 for an existing one (idempotent by key, okf:architecture/playback-session)
-                           delivery: 'auto' (default) | 'direct' | 'remux' | 'transcode' (okf:concept/delivery-modes); `player` (what the client can play) comes with direct play, not built
+                           delivery: 'auto' (default) | 'direct' | 'remux' | 'transcode' (okf:concept/delivery-modes)
+                           player: what the client can play; so far only logged with the delivery it would get (okf:concept/delivery-modes)
                            preferredLanguage / audioLanguage: per-request audio language and the start track (okf:architecture/library-and-profiles, okf:architecture/rendition-and-bandwidth)
 GET    /v1/sessions/:id                                          PlaybackSession (counts as access, okf:architecture/engine-retention)
 PATCH  /v1/sessions/:id    { readyBy?, retainUntil? }            retainUntil: null clears it

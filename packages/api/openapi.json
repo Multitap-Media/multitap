@@ -581,6 +581,86 @@
           "quality": {
             "$ref": "#/components/schemas/SessionQuality"
           },
+          "player": {
+            "type": "object",
+            "properties": {
+              "containers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "mp4",
+                    "webm",
+                    "mkv",
+                    "mpegts",
+                    "avi"
+                  ]
+                },
+                "maxItems": 20,
+                "description": "Containers the player opens as a plain file. HLS is assumed."
+              },
+              "video": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlayerVideo"
+                },
+                "maxItems": 50,
+                "description": "What it decodes. A codec may have several entries; a source plays when one entry allows all of it."
+              },
+              "audio": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlayerAudio"
+                },
+                "maxItems": 50,
+                "description": "As `video`, for audio."
+              },
+              "maxBitrate": {
+                "type": "integer",
+                "minimum": 100000,
+                "maximum": 1000000000,
+                "description": "Highest total bitrate of the original, in bits per second, for the viewer's connection. Absent: any."
+              },
+              "trackSelection": {
+                "type": "boolean",
+                "description": "Whether the player can switch audio tracks and show embedded subtitles in a plain file. Default false, as in browsers: only a file whose default audio track is the wanted one, and without embedded text subtitles, can then play directly."
+              }
+            },
+            "required": [
+              "containers",
+              "video",
+              "audio"
+            ],
+            "description": "What the player can play, so that Multitap can choose the cheapest delivery for it. Not acted on yet: Multitap logs what it would choose, and the session is the same as without it. Not part of the session's identity while that is so.",
+            "example": {
+              "containers": [
+                "mp4"
+              ],
+              "video": [
+                {
+                  "codec": "h264",
+                  "maxBitDepth": 8
+                },
+                {
+                  "codec": "hevc",
+                  "maxHeight": 2160,
+                  "maxBitDepth": 10,
+                  "hdr": [
+                    "hdr10",
+                    "hlg"
+                  ]
+                }
+              ],
+              "audio": [
+                {
+                  "codec": "aac"
+                },
+                {
+                  "codec": "eac3"
+                }
+              ]
+            }
+          },
           "readyBy": {
             "type": "string",
             "format": "date-time",
@@ -2588,6 +2668,99 @@
           "tokenEpoch",
           "createdAt",
           "lastAccess"
+        ]
+      },
+      "PlayerAudio": {
+        "type": "object",
+        "properties": {
+          "codec": {
+            "type": "string",
+            "enum": [
+              "aac",
+              "mp3",
+              "opus",
+              "vorbis",
+              "flac",
+              "alac",
+              "ac3",
+              "eac3",
+              "dts",
+              "truehd",
+              "pcm"
+            ]
+          },
+          "maxChannels": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Absent: any."
+          }
+        },
+        "required": [
+          "codec"
+        ]
+      },
+      "PlayerVideo": {
+        "type": "object",
+        "properties": {
+          "codec": {
+            "type": "string",
+            "enum": [
+              "h264",
+              "hevc",
+              "av1",
+              "vp9",
+              "vp8",
+              "mpeg2",
+              "mpeg4",
+              "vc1"
+            ]
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            },
+            "maxItems": 20,
+            "description": "Profiles the player decodes, by ffmpeg's names (letter case, spaces and punctuation don't matter). Absent: any.",
+            "example": [
+              "Main",
+              "Main 10"
+            ]
+          },
+          "maxHeight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8640,
+            "description": "Tallest picture, in pixels. Absent: any.",
+            "example": 2160
+          },
+          "maxBitDepth": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 16,
+            "description": "Absent: any.",
+            "example": 10
+          },
+          "hdr": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "hdr10",
+                "hdr10+",
+                "dv",
+                "hlg"
+              ]
+            },
+            "maxItems": 4,
+            "description": "HDR formats the player shows properly. Absent or empty: SDR only."
+          }
+        },
+        "required": [
+          "codec"
         ]
       },
       "Problem": {

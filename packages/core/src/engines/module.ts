@@ -20,6 +20,26 @@ export interface EngineHandle {
   readonly quality?: SessionQuality;
 }
 
+/** What the engine's probe says about a source, for choosing a delivery (sessions/delivery.ts). */
+export interface SourceFacts {
+  /** ffmpeg's format name (`matroska,webm`). */
+  formatName?: string;
+  /** The video stream that plays; absent without one. */
+  video?: {
+    /** ffmpeg's codec name. */
+    codec: string;
+    height?: number;
+    profile?: string;
+    bitDepth?: number;
+    /** Lower case; absent also when the engine doesn't report HDR. */
+    hdr?: string;
+  };
+  /** Every audio track, and the text subtitles only. */
+  tracks: SessionTracks;
+  /** Average of the whole file, bits per second, from the size the addon gave. */
+  bitrate?: number;
+}
+
 export interface PrepareRequest {
   engineId: string;
   /** The playback session id. With the stream and quality, it selects the engine session (okf:architecture/engine-prepare-stream). */
@@ -52,6 +72,11 @@ export interface PrepareRequest {
   minDurationSec?: number | undefined;
   /** Reports `status` changes while preparing, for `session.status` events. */
   onStatus?: (status: EngineStatus) => void;
+  /**
+   * Called once a source that isn't live was probed and is long enough, before
+   * the engine's height limits are checked. Must not throw.
+   */
+  onSource?: (source: SourceFacts) => void;
   signal?: AbortSignal;
 }
 

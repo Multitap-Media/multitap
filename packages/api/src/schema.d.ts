@@ -1196,6 +1196,49 @@ export interface components {
             highRes?: "off" | "prepareOnly" | "on";
             quality?: components["schemas"]["SessionQuality"];
             /**
+             * @description What the player can play, so that Multitap can choose the cheapest delivery for it. Not acted on yet: Multitap logs what it would choose, and the session is the same as without it. Not part of the session's identity while that is so.
+             * @example {
+             *       "containers": [
+             *         "mp4"
+             *       ],
+             *       "video": [
+             *         {
+             *           "codec": "h264",
+             *           "maxBitDepth": 8
+             *         },
+             *         {
+             *           "codec": "hevc",
+             *           "maxHeight": 2160,
+             *           "maxBitDepth": 10,
+             *           "hdr": [
+             *             "hdr10",
+             *             "hlg"
+             *           ]
+             *         }
+             *       ],
+             *       "audio": [
+             *         {
+             *           "codec": "aac"
+             *         },
+             *         {
+             *           "codec": "eac3"
+             *         }
+             *       ]
+             *     }
+             */
+            player?: {
+                /** @description Containers the player opens as a plain file. HLS is assumed. */
+                containers: ("mp4" | "webm" | "mkv" | "mpegts" | "avi")[];
+                /** @description What it decodes. A codec may have several entries; a source plays when one entry allows all of it. */
+                video: components["schemas"]["PlayerVideo"][];
+                /** @description As `video`, for audio. */
+                audio: components["schemas"]["PlayerAudio"][];
+                /** @description Highest total bitrate of the original, in bits per second, for the viewer's connection. Absent: any. */
+                maxBitrate?: number;
+                /** @description Whether the player can switch audio tracks and show embedded subtitles in a plain file. Default false, as in browsers: only a file whose default audio track is the wanted one, and without embedded text subtitles, can then play directly. */
+                trackSelection?: boolean;
+            };
+            /**
              * Format: date-time
              * @description Preparation deadline, with `mode: 'full'` only (`400` otherwise). Preparation starts early enough to finish by then (`MULTITAP_PREPARE_LEAD_TIME_*`); without it, at once. The session is kept at least until `readyBy` plus `MULTITAP_RETENTION_IDLE_MS`.
              * @example 2026-09-30T20:00:00.000Z
@@ -2023,6 +2066,36 @@ export interface components {
              * @example 2026-09-30T20:00:00.000Z
              */
             releasedAt?: string;
+        };
+        PlayerAudio: {
+            /** @enum {string} */
+            codec: "aac" | "mp3" | "opus" | "vorbis" | "flac" | "alac" | "ac3" | "eac3" | "dts" | "truehd" | "pcm";
+            /** @description Absent: any. */
+            maxChannels?: number;
+        };
+        PlayerVideo: {
+            /** @enum {string} */
+            codec: "h264" | "hevc" | "av1" | "vp9" | "vp8" | "mpeg2" | "mpeg4" | "vc1";
+            /**
+             * @description Profiles the player decodes, by ffmpeg's names (letter case, spaces and punctuation don't matter). Absent: any.
+             * @example [
+             *       "Main",
+             *       "Main 10"
+             *     ]
+             */
+            profiles?: string[];
+            /**
+             * @description Tallest picture, in pixels. Absent: any.
+             * @example 2160
+             */
+            maxHeight?: number;
+            /**
+             * @description Absent: any.
+             * @example 10
+             */
+            maxBitDepth?: number;
+            /** @description HDR formats the player shows properly. Absent or empty: SDR only. */
+            hdr?: ("hdr10" | "hdr10+" | "dv" | "hlg")[];
         };
         Problem: {
             /** @example about:blank */

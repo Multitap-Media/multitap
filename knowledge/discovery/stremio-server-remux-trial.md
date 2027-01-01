@@ -55,6 +55,33 @@ Multitap needs a remux output that Rivulet Engine won't carry ([[process/upstrea
 
 ffmpeg's share is per session either way.
 
-**Not tested:** HDR on a screen, WebM sources, subtitles on an iPhone, switching audio, debrid links and torrents, slow or failing sources, long playback, Linux.
+**Links** (v4.25.0, 2027-01-01; freely licensed films over HTTPS, and a local source made to misbehave):
+
+- An HTTPS MP4 behind a redirect was copied, with correct timing at the start, middle and end. So was an MKV that needs a `Referer` and a private header, through the server's own proxy: `/proxy/d={origin}&h={Name:value}&h=…/{path}`, a third format beside Rivulet's. The proxy may reach loopback. From the code, it doesn't check TLS certificates.
+- **Opening and seeking make several requests one after another:** 4 to 8 to open a file and 3 to 6 for each jump, none for the segment after it. With 0.9 s added to each, opening took 4 to 8 s and a jump 3 to 6 s. A jump in the redirected film took 5 to 10 s, and once 43 s.
+- VP9 and AV1 were copied. VP8 was not (`500`); it has no place in fMP4.
+- A source at 1.5 MB/s worked. One dropped connection was resumed without an error. A source that drops every connection early gives `500` for larger segments.
+- An expired link (`403`) gives `500` in under 0.1 s on every segment. Once the link works again, so does the same session. A wrong or missing link already fails at the master playlist.
+- All of these errors are a `500` with a JSON `code` and message, without the source URL in the ones seen.
+
+**Torrents** (two freely licensed films, public trackers):
+
+- `POST /{infoHash}/create` with `peerSearch.sources` and `guessFileIdx` answered in under 1 s with the files and the right guess. The MP4 was probed in 1.2 s and copied; jumps took 1 to 5 s. The other film is VP8 and can't be copied.
+- An unknown info hash never answered within 60 s, so the adapter needs its own time limit.
+- Destroying the session leaves the torrent loaded; `GET /{infoHash}/remove` unloads it.
+
+**Two requests at once.** One session asked for two distant positions at the same time cancels one or both (`500`, "Segment is canceled"); two viewers reading on at different positions got almost nothing but errors. Taking turns works (0.1 to 0.2 s each), and so does a session per viewer. One player that seeks while a segment loads is fine, whether or not it drops the old request.
+
+**Audio and subtitles** in desktop Chromium with hls.js: switching the audio track took effect, and the subtitles matched the picture.
+
+**iPhone with real films** (Safari 27.3, 2027-01-01; five whole films and some clips):
+
+- **With hls.js all of it worked:** an H.264 and an HEVC film, and a 4K HDR10 film whose picture and sync the owner judged right; on a 100 s clip of that film, WebVTT subtitles at the right time and switching audio.
+- **Safari's own HLS player** played the four SDR films, up to 4K H.264 at 37 Mbit/s and 4K HEVC Main 10, with and without `CODECS`, `VIDEO-RANGE` and `RESOLUTION` in the master. It refused the HDR10 film in every form: "Media failed to decode" after the first segment, or, tagged `VIDEO-RANGE=PQ`, nothing after the master. That film is unusual (PQ marked full range), and the other two HDR films can't be copied, so whether it is HDR in general is open. It matters only to a client that doesn't use hls.js.
+- **Sound that starts late is delayed twice.** In the clip the audio began 1.07 s after the video. The server put that delay both in the audio's `init.mp4` (an empty edit) and in its segment times, and after switching audio the owner heard it out of step. The five whole films have no such gap.
+
+**Two hours of playback** (v4.25.0, 2027-01-01): a script fetched video and audio at playing speed, 30 s ahead, from a local source, with a six-minute pause after an hour. Every segment arrived at the first try and in time, the slowest in 0.43 s. Segment times stayed within 2 ms (video) and 21 ms (audio) of the playlist. The pause needed no special handling: playback went on at once, with 12 more requests to the source (25 in all). The server's memory stayed between 89 and 140 MB, plus 50 to 70 MB for two ffmpeg processes. Nobody watched or listened to it, and the source was one film three times over.
+
+**Not tested:** a real debrid link, Linux, and a long run against a remote source.
 
 Related: [[concept/delivery-modes]], [[architecture/goals-and-non-goals]], [[architecture/engine-endpoints-core-uses]].

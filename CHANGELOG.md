@@ -36,6 +36,12 @@ repository; their tags are not part of this repository's history.
   until it is built (okf:architecture/remux-engine). Nothing changes for an
   existing engine, or for a `PUT` without the new fields. Migration
   `0014_engine_kinds`.
+- **`POST /v1/sessions` takes an optional `player`:** the containers, video and
+  audio codecs, HDR formats and bitrate a player can play. Multitap compares it
+  with the engine's probe and logs which delivery it would choose (`direct`,
+  `remux` or `transcode`) and what ruled out the others. Nothing acts on it yet:
+  the session is the same as without it (okf:concept/delivery-modes). At log
+  level `debug`, every probed source is also judged for a few typical players.
 
 ## 0.2.5 (2026-12-30)
 

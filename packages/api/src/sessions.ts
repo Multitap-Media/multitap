@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { text } from './text.ts';
 import { AddonStatusSchema } from './browse.ts';
 import { DELIVERIES, ENGINE_ID_PATTERN } from './engines.ts';
+import { PlayerCapabilitiesSchema } from './player.ts';
 import {
   HDR_FORMATS,
   HIGH_RES_POLICIES,
@@ -283,6 +284,10 @@ export const CreateSessionSchema = z
       description: 'Default `MULTITAP_SELECTION_DEFAULT_HIGH_RES`.',
     }),
     quality: SessionQualitySchema.optional(),
+    player: PlayerCapabilitiesSchema.optional().meta({
+      description:
+        "What the player can play, so that Multitap can choose the cheapest delivery for it. Not acted on yet: Multitap logs what it would choose, and the session is the same as without it. Not part of the session's identity while that is so.",
+    }),
     readyBy: timestamp.optional().meta({
       description:
         "Preparation deadline, with `mode: 'full'` only (`400` otherwise). Preparation starts early enough to finish by then (`MULTITAP_PREPARE_LEAD_TIME_*`); without it, at once. The session is kept at least until `readyBy` plus `MULTITAP_RETENTION_IDLE_MS`.",

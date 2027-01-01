@@ -8,6 +8,7 @@ export * from './browse.ts';
 export * from './engines.ts';
 export * from './events.ts';
 export * from './library.ts';
+export * from './player.ts';
 export * from './ranking.ts';
 export * from './selection.ts';
 export * from './sessions.ts';

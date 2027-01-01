@@ -1,4 +1,6 @@
 ## 2027-01-01
+* **Update**: `discovery/stremio-server-remux-trial.md` gains links, `proxyHeaders`, torrents, VP9 and AV1, failing sources, two viewers on one session, real films on an iPhone and two hours of playback. Updated `architecture/remux-engine.md` to match (its step 1 has passed).
+* **Update**: The delivery choice is built and only logged (`player` on a session create; step 3 of `architecture/remux-engine.md`, step 1 of `process/direct-play-plan.md`). Updated both, `concept/delivery-modes.md` (the rules as built) and `architecture/core-v1-api.md`.
 * **Update**: Engine kinds are built (step 2 of `architecture/remux-engine.md`). Updated it, `concept/engine-descriptor.md` and `architecture/core-persistence.md` (migration 0014).
 * **Creation**: Documented concept `decision/engines-do-not-chain.md` (maintainer decision: one engine per session, trust is the operator's), with its `decision/index.md` and `project-map.md` entries. Rewrote `architecture/remux-engine.md` to match.
 * **Creation**: Documented concept `decision/stremio-server-for-remux.md` (maintainer decision: Stremio's server, unmodified, behind an adapter), with its `decision/index.md` and `project-map.md` entries. Updated `architecture/remux-engine.md`, `concept/delivery-modes.md`, `discovery/stremio-server-remux-trial.md` and the ROADMAP.

@@ -44,6 +44,7 @@ import type {
   EnginePrepareResult,
   PrepareRequest,
   PrepareResult,
+  SourceFacts,
   UnplayableEngineReason,
 } from './module.ts';
 import {
@@ -351,6 +352,24 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
       .filter((s) => s.track === 'subtitle' && TEXT_SUBTITLE_CODECS.has(s.codec.toLowerCase()))
       .map(track),
   };
+}
+
+/** The probe as {@link SourceFacts}; `videoSize` is the file's size as the addon gave it. */
+export function sourceFacts(probe: ProbeResult, videoSize?: number): SourceFacts {
+  const facts: SourceFacts = { tracks: tracksOf(probe) };
+  if (probe.formatName !== undefined) facts.formatName = probe.formatName;
+  const video = videoOf(probe);
+  if (video !== undefined) {
+    facts.video = { codec: video.codec };
+    if (video.height !== undefined) facts.video.height = video.height;
+    if (video.profile !== undefined) facts.video.profile = video.profile;
+    if (video.bitDepth !== undefined) facts.video.bitDepth = video.bitDepth;
+    if (video.hdr !== undefined) facts.video.hdr = video.hdr.toLowerCase();
+  }
+  if (videoSize !== undefined && videoSize > 0 && probe.durationSec > 0) {
+    facts.bitrate = Math.round((videoSize * 8) / probe.durationSec);
+  }
+  return facts;
 }
 
 /** Variant and default-audio rendition URIs from a server-go master playlist. */
@@ -853,6 +872,10 @@ export class ServerGoEngineModule implements EngineModule {
       );
       return failed(fail('too-short', false));
     }
+    // Typed as always there, but a stream that skipped the addon schema may lack it.
+    const hints = request.stream.behaviorHints as
+      PrepareRequest['stream']['behaviorHints'] | undefined;
+    request.onSource?.(sourceFacts(probe, hints?.videoSize));
     const info = mediaInfo(probe);
     if (full) {
       if (info.height !== undefined && info.height > engine.capabilities.preparedMaxHeight) {
