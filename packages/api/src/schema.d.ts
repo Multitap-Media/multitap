@@ -2165,7 +2165,7 @@ export interface components {
             playInBackground?: boolean;
             hardwareDecoding?: boolean;
             hideSpoilers?: boolean;
-            /** @description Merged key by key into the stored bag; a key set to null is removed. The merged bag must stay within the size limit. */
+            /** @description Merged key by key into the stored bag; a key set to null is removed. The patch and the merged bag must each be at most 16384 bytes of JSON; over that, the answer is a 400 and nothing is stored. */
             client?: {
                 [key: string]: unknown;
             };
