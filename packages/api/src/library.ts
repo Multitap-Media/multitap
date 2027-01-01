@@ -141,8 +141,7 @@ export const ProfileSettingsPatchSchema = z
       [K in keyof typeof PROFILE_SETTINGS_SHAPE]: z.ZodOptional<(typeof PROFILE_SETTINGS_SHAPE)[K]>;
     }),
     client: ClientBagSchema.optional().meta({
-      description:
-        'Merged key by key into the stored bag; a key set to null is removed. The merged bag must stay within the size limit.',
+      description: `Merged key by key into the stored bag; a key set to null is removed. The patch and the merged bag must each be at most ${String(MAX_CLIENT_SETTINGS_BYTES)} bytes of JSON; over that, the answer is a 400 and nothing is stored.`,
     }),
   })
   .strict()

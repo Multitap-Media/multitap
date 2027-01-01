@@ -53,6 +53,12 @@ parameters = { "path.addonId" = "${MULTITAP_CONTRACT_CATALOG_ADDON}" }
 include-operation-id = "addAddon"
 checks.positive_data_acceptance.expected-statuses = ["2xx", 400, 404, 409]
 
+# `settings.client` is limited in bytes of JSON, for the patch and for the bag it
+# is merged into, which the schema can't express: over it is a documented 400.
+[[operations]]
+include-operation-id = "updateProfile"
+checks.positive_data_acceptance.expected-statuses = ["2xx", 400, 404]
+
 # A listed file whose addon server fails, or serves something unconvertible,
 # is a documented 502.
 # The file is pinned to one the harness listed (an SRT converted to WebVTT),
