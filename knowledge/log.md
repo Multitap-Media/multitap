@@ -1,3 +1,8 @@
+## 2026-12-31
+* **Creation**: Documented concept `architecture/remux-engine.md` (proposed: engine kinds, a remux companion, Stremio's server as the first), with its `architecture/index.md` and `project-map.md` entries and links from `concept/delivery-modes.md` and the ROADMAP. Updated `process/direct-play-plan.md` (the shared failure reason) and `discovery/stremio-server-remux-trial.md` (session limits, subtitles).
+* **Creation**: Documented concept `discovery/stremio-server-remux-trial.md` (Stremio's server tried as a remux engine), with its `discovery/index.md` and `project-map.md` entries and a link from `concept/delivery-modes.md`.
+* **Creation**: Documented concept `process/direct-play-plan.md` (a proposed build order for direct play, draft), with its `process/index.md` and `project-map.md` entries and links from `concept/delivery-modes.md` and the ROADMAP.
+
 ## 2026-12-30
 * **Update**: Multitap 0.2.5 released (addons' status videos refused, Comet's uncached links, hono 5 and the first Renovate updates; no `/v1` change, so a patch). Updated `process/core-release.md` (the `v0.2.5` tag).
 * **Update**: Release names are parsed with `@aiostreams/release-parser` 1.0.1, the new name of `@viren070/parse-torrent-title`, which is deprecated on npm; its compiled code is the same as 0.9.2's. Updated `architecture/toolchain.md`.
