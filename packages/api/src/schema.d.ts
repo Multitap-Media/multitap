@@ -1752,6 +1752,11 @@ export interface components {
             imdbRating?: string;
             genres: string[];
             flags?: components["schemas"]["ItemFlags"];
+            /**
+             * @description Present (true) when no enabled addon serves meta for this type and id, so `GET /v1/meta/{type}/{id}` has nobody to ask: a list's title card, say, or an id only the addon's own source knows. The item stays listed.
+             * @enum {boolean}
+             */
+            noMeta?: true;
         };
         MetaResult: {
             meta: components["schemas"]["MetaDetail"];

@@ -27,6 +27,13 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Added
+
+- **`noMeta` on catalog and search items:** present (`true`) when no enabled
+  addon serves meta for the item's type and id, so it has no details to open.
+  Some catalog addons list such items, e.g. a title card in front of each list.
+  They stay listed; a client can leave them out.
+
 ## 0.2.6 (2027-01-01)
 
 ### Added
