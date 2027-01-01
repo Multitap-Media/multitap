@@ -1,3 +1,6 @@
+## 2027-01-01
+* **Update**: `architecture/remux-engine.md` makes engines peers with roles instead of a hidden companion (maintainer). `discovery/stremio-server-remux-trial.md` gains real files, the keyframe rule that refuses some films, and the cost of several instances. `process/direct-play-plan.md` gains the shares measured on a real library.
+
 ## 2026-12-31
 * **Creation**: Documented concept `architecture/remux-engine.md` (proposed: engine kinds, a remux companion, Stremio's server as the first), with its `architecture/index.md` and `project-map.md` entries and links from `concept/delivery-modes.md` and the ROADMAP. Updated `process/direct-play-plan.md` (the shared failure reason) and `discovery/stremio-server-remux-trial.md` (session limits, subtitles).
 * **Creation**: Documented concept `discovery/stremio-server-remux-trial.md` (Stremio's server tried as a remux engine), with its `discovery/index.md` and `project-map.md` entries and a link from `concept/delivery-modes.md`.

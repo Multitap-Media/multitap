@@ -15,6 +15,16 @@ A proposal written on 2026-12-31 from the code at 0.2.5 and Rivulet Engine at `8
 
 The original file reaches the player with no transcode: no engine CPU or GPU load, full quality, and 4K without preparation. But a browser plays few release files as they are: most are MKV, often with AC-3, E-AC-3 or DTS audio. So browsers gain mainly on MP4 and WebM sources, and native players (mpv-based, TV apps) gain on nearly everything. The browser gain on MKV needs remux. Step 1 measures this before the rest is built.
 
+**Measured on one real library** (2027-01-01, several thousand files, mostly TV, by container, video codec, bit depth and default audio track; keyframes not checked):
+
+| Player | Direct | Remux | Transcode |
+|---|---|---|---|
+| Browser, H.264 only | 1% | 52% | 47% |
+| Browser with HEVC | 2% | 92% | 6% |
+| iPhone | 3% | 91% | 6% |
+
+Remux is where browsers gain; direct play is for native players. Dolby Vision profile 5 is counted as a transcode. This is a private library, not what addons offer, so step 1's log is still worth having.
+
 ## What exists already
 
 - The API has `delivery: 'direct'`, `mediaEntry: 'stream'` and the `/media/{token}/stream` path; `SessionService.create` answers `501`.
