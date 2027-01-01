@@ -96,10 +96,10 @@ view of sessions and prepare jobs isn't built yet.
 
 - **Delivery** ([[concept/delivery-modes]]): the session's `delivery` says how its media is served.
   With `auto` core picks from the `player` capabilities, and without them it
-  transcodes. Until direct play and remux are built, asking for them returns
-  `501`.
-- `mediaPath` is `/media/{token}/master.m3u8` for a transcode session, and
-  `/media/{token}/stream` for direct play or remux. With `MULTITAP_MEDIA_PUBLIC_BASE` set
+  transcodes. So far it always transcodes; `remux` is built for requests that
+  ask for it ([[architecture/remux-engine]]), and `direct` returns `501`.
+- `mediaPath` is `/media/{token}/master.m3u8` for a transcode or remux session, and
+  `/media/{token}/stream` for direct play. With `MULTITAP_MEDIA_PUBLIC_BASE` set
   (required whenever the media listener is public) the response also carries
   the absolute `mediaUrl`, which is what cross-origin players use.
 - **As built in phase 1:** `/openapi.json` needs a `client` key (no landing page);
@@ -113,8 +113,8 @@ view of sessions and prepare jobs isn't built yet.
   documented path wins: `/v1/sessions/{id}/tokens/revoke-all` is not
   `…/tokens/{subject}`, so `revoke-all` can't be used as a subject. Session
   create answers `409` for an expired or unknown candidate key, `422` for a key
-  from another item's source list, `400` for an unknown engine, and `501` for
-  what isn't built (`mode: 'full'`, `readyBy`, `direct`, `remux`); a released
+  from another item's source list, `400` for an unknown engine or one without the
+  delivery asked for, and `501` for what isn't built (`direct`); a released
   session answers `410` to `PATCH`, minting and its subtitle list. A cross-origin
   `/v1` caller may also send `Last-Event-ID`, so a fetch-based SSE client can
   resume.

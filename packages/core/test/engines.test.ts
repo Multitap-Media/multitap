@@ -99,7 +99,7 @@ describe('engine kinds (okf:architecture/remux-engine)', () => {
     expect(log.lines().at(-1)).toMatchObject({ engineId: 'copier' });
   });
 
-  it('PUT takes a kind and its deliveries, and refuses what is not built', async () => {
+  it('PUT takes a kind and its deliveries, and refuses what the kind lacks', async () => {
     const t = await testApp();
     const admin = bearer(await t.keyFor('admin'));
     const put = (extra: object) =>
@@ -108,8 +108,8 @@ describe('engine kinds (okf:architecture/remux-engine)', () => {
         headers: { ...admin, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...input, ...extra }),
       });
-    const stremio = await put({ kind: 'stremio' });
-    expect(stremio.status).toBe(501);
+    const stremio = await put({ kind: 'stremio', deliveries: ['remux', 'transcode'] });
+    expect(stremio.status).toBe(400);
     expect(stremio.headers.get('Content-Type')).toBe('application/problem+json');
     const remux = await put({ deliveries: ['transcode', 'remux'] });
     expect(remux.status).toBe(400);

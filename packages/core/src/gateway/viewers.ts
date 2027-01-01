@@ -12,6 +12,8 @@ export const MAX_VIEWERS_PER_SESSION = 1_000;
 
 /** A video segment (`seg12.ts`); audio-only segments (`a1seg12.ts`) don't count. */
 const VIDEO_SEGMENT = /^seg(\d+)\.ts$/;
+/** A remux session's (`video0/segment1.m4s`), which are numbered from 1. */
+const REMUX_VIDEO_SEGMENT = /^video0\/segment(\d+)\.m4s$/;
 
 interface ViewerState {
   lastFile?: string;
@@ -53,6 +55,8 @@ export class ViewerTelemetry {
     viewer.lastRequestAt = this.#clock();
     const segment = VIDEO_SEGMENT.exec(file);
     if (segment !== null) viewer.lastSegment = Number(segment[1]);
+    const remuxed = REMUX_VIDEO_SEGMENT.exec(file);
+    if (remuxed !== null) viewer.lastSegment = Math.max(0, Number(remuxed[1]) - 1);
   }
 
   /** Bytes sent to `subject`. */

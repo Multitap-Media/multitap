@@ -116,6 +116,7 @@ describe('database', () => {
       '0012_prepare_jobs',
       '0013_live_sessions',
       '0014_engine_kinds',
+      '0015_remux_sessions',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({

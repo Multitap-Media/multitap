@@ -80,7 +80,8 @@ retries only torrents.
 | `torrent-failed` | No metadata within `STREMIO_CREATE_METADATA_TIMEOUT` (`504`, retryable), or no usable file index (not retryable) | see left |
 | `engine-offline` | The engine is unknown, or a health check finds it down: its last check failed and the check on demand before refusing it fails too, or a request got no answer (refused, timed out, reset, no connection within `ENGINE_CONNECT_TIMEOUT_MS`) and the fresh check after it fails (checks on demand, [[architecture/engine-transport-and-health]]) | yes (not for an unknown engine), but auto-select stops |
 | `engine-error` | The engine answered with an unexpected status, or a request got no answer while the fresh check finds the engine answering (this source failed, not the engine; the `stream unplayable` line has `transportError`) | yes, except a `4xx` on the master |
-| `engine-busy` | The torrent create got `503` (the engine is at `STREMIO_MAX_ENGINES`, default 20, with no idle torrent to evict), and again after waiting its `Retry-After` once (capped at 10 s) | yes, but auto-select skips the remaining torrents and tries only non-torrent sources; the session fails `engine-busy` if none plays |
+| `engine-busy` | The torrent create got `503` (the engine is at `STREMIO_MAX_ENGINES`, default 20, with no idle torrent to evict), and again after waiting its `Retry-After` once (capped at 10 s) | yes, but auto-select skips the remaining torrents and tries only non-torrent sources; the session fails `engine-busy` if none plays. On an engine that remuxes: it has as many sessions as it can, and auto-select stops |
+| `delivery-unavailable` | `delivery: 'remux'` only: the source, the player or the engine rules it out ([[architecture/remux-engine]]) | no |
 
 Core adds `no-candidates`, `attempts-exhausted` and `candidates-exhausted`
 (auto-select, [[decision/auto-select-and-fallback]]), `interrupted` (a session left resolving when core

@@ -7,7 +7,14 @@
  * every create is new.
  */
 import { createHash } from 'node:crypto';
-import type { DeliveryRequest, SessionItem, SessionQuality, SessionSource } from '@multitap/api';
+import type {
+  DeliveryRequest,
+  PlayerCapabilities,
+  SessionItem,
+  SessionQuality,
+  SessionSource,
+} from '@multitap/api';
+import { canonicalJson } from '../engines/resolve.ts';
 
 export interface IdentityParts {
   key: string | undefined;
@@ -26,6 +33,8 @@ export interface IdentityParts {
   profileId?: string | undefined;
   /** `full` counts, so a session to prepare and one to play now never share an identity. */
   mode?: 'play' | 'full' | undefined;
+  /** Only where it changes the media, which so far is a `remux`. */
+  player?: PlayerCapabilities | undefined;
 }
 
 /** SHA-256 hex over a canonical encoding; null when there is no key. */
@@ -57,5 +66,6 @@ export function sessionIdentity(parts: IdentityParts): string | null {
   }
   if (auto && parts.profileId !== undefined) fields.push({ profileId: parts.profileId });
   if (parts.mode === 'full') fields.push({ mode: 'full' });
+  if (parts.player !== undefined) fields.push({ player: canonicalJson(parts.player) });
   return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 }

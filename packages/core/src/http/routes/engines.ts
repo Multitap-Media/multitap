@@ -65,7 +65,6 @@ const putRoute = createRoute({
     201: { description: 'The engine was created', content: engineContent },
     ...validationResponse,
     ...authResponses,
-    501: problemContent('Not built yet: `kind` `stremio`'),
   },
 });
 
@@ -104,9 +103,6 @@ export function registerEngineRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
     const input = c.req.valid('json');
     const kind = input.kind ?? 'rivulet';
     const supported = KIND_DELIVERIES[kind];
-    if (supported.length === 0) {
-      throw new ProblemError(501, `Engines of kind '${kind}' are not built yet.`);
-    }
     const missing = input.deliveries?.find((delivery) => !supported.includes(delivery));
     if (missing !== undefined) {
       throw new ProblemError(

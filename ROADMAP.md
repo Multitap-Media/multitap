@@ -462,9 +462,10 @@ info findings stay in each area's progress concept.
   today. High value for single viewers (no transcode at all). _Source:
   okf:concept/delivery-modes, okf:process/build-plan; proposed steps in
   okf:process/direct-play-plan._
-- [ ] **Remux** · L · `multitap` — through Stremio's server as a second engine: copy the video,
-  convert audio and container; needs its own keyframe-aligned output. Rivulet
-  Engine's maintainer doesn't want it upstream. _Source: #43 item 12;
+- [ ] **Remux chosen by Multitap** · M · `multitap` — `delivery: 'remux'` copies the video
+  through Stremio's server when a client asks for it; what's left is `auto` choosing it
+  from `player`, with the fallback to a transcode, and a deployment guide. Rivulet
+  Engine's maintainer doesn't want remux upstream. _Source: #43 item 12;
   okf:concept/delivery-modes, okf:process/upstream-engine-asks; design in
   okf:architecture/remux-engine, okf:decision/stremio-server-for-remux._
 - [ ] **ABR ladder in the engine** · L · `engine` — one decode, many encodes,

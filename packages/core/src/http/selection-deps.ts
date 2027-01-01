@@ -4,11 +4,12 @@
  * Nothing is touched while the app is only being built for its document.
  */
 import { ServerGoEngineModule, engineModuleConfig } from '../engines/engine-module.ts';
-import { defaultEngineId, getEngine } from '../engines/index.ts';
+import { defaultEngineId, getEngine, listEngineViews } from '../engines/index.ts';
 import { BackupService } from '../backup/service.ts';
 import { createGatewayServices, type GatewayServices } from '../gateway/services.ts';
 import { EngineRegistry } from '../engines/registry.ts';
 import { EngineRouter } from '../engines/router.ts';
+import { StremioEngineModule } from '../engines/stremio-module.ts';
 import { randomIds } from '../lib/ids.ts';
 import { addonMetaSource, LibraryService } from '../library/service.ts';
 import { ItemMetaLookup } from '../selection/item-meta.ts';
@@ -148,10 +149,19 @@ export function sessionService(deps: AppDeps): SessionService {
             ...engineModuleConfig(deps.config),
             privateHosts: deps.addons.guard,
           }),
+          stremio: new StremioEngineModule({
+            db: deps.db,
+            registry,
+            logger: deps.logger,
+            clock: deps.clock,
+            ids,
+            privateHosts: deps.addons.guard,
+          }),
         },
       }),
       getEngine: (id) => getEngine(deps.db, id),
       defaultEngine: () => defaultEngineId(deps.db, deps.config.selection.defaultEngine),
+      listEngines: () => listEngineViews(deps.db, registry),
       streams: deps.streams,
       autoSources: autoSourcesFor(deps),
       config: deps.config,

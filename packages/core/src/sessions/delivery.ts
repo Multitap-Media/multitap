@@ -1,7 +1,8 @@
 /**
  * Which delivery a source could have on a player (okf:concept/delivery-modes):
- * direct, else remux, else transcode. Pure, and so far only logged: every
- * session is still transcoded (okf:architecture/remux-engine, build order).
+ * direct, else remux, else transcode. Pure. A request for `remux` is checked
+ * with it; for any other it is only logged so far, and the session is
+ * transcoded (okf:architecture/remux-engine, build order).
  *
  * It judges the source and the player alone. Whether an engine can remux, has
  * a slot, and accepts the source's keyframes is for the code that acts on it,
@@ -19,7 +20,8 @@ import {
   type SessionMode,
   type SessionQuality,
 } from '@multitap/api';
-import type { SourceFacts } from '../engines/module.ts';
+import type { RemuxRequest, SourceFacts } from '../engines/module.ts';
+import { REMUX_VIDEO_CODECS } from '../engines/remux.ts';
 
 /** Why a delivery is ruled out. */
 export type DeliveryBlocker =
@@ -55,7 +57,7 @@ export interface DeliveryChoice {
 export interface DeliveryQuestion {
   source: SourceFacts;
   player: PlayerCapabilities;
-  requested: 'auto' | 'transcode';
+  requested: 'auto' | 'remux' | 'transcode';
   mode: SessionMode;
   /** As the client sent it: the session's own is capped for a transcode. */
   quality?: SessionQuality | undefined;
@@ -93,7 +95,7 @@ const WEBM_AUDIO: ReadonlySet<string> = new Set(['opus', 'vorbis']);
 /** Containers with the keyframe index a remux needs (okf:discovery/stremio-server-remux-trial). */
 const REMUX_CONTAINERS: ReadonlySet<PlayerContainer> = new Set(['mkv', 'webm', 'mp4']);
 /** Codecs that can go into fMP4 segments as they are. */
-const REMUX_CODECS: ReadonlySet<PlayerVideoCodec> = new Set(['h264', 'hevc', 'av1', 'vp9']);
+const REMUX_CODECS: ReadonlySet<PlayerVideoCodec> = new Set(REMUX_VIDEO_CODECS);
 
 const videoCodecOf = (source: SourceFacts): PlayerVideoCodec | undefined =>
   VIDEO_CODEC_NAMES[source.video?.codec.toLowerCase() ?? ''];
@@ -166,6 +168,7 @@ function entryBlockers(entry: PlayerVideo, source: SourceFacts): DeliveryBlocker
     out.push('bit-depth');
   }
   const shown: readonly HdrFormat[] = entry.hdr ?? [];
+  if (hdr === 'none') return out;
   if (hdr !== undefined) {
     if (!(shown as readonly string[]).includes(hdr)) out.push('hdr');
   } else if (depth !== 8 && !HDR_FORMATS.every((format) => shown.includes(format))) {
@@ -242,9 +245,9 @@ export function chooseDelivery(question: DeliveryQuestion): DeliveryChoice {
   if (codec !== undefined && !REMUX_CODECS.has(codec) && !notRemux.includes('video-codec')) {
     notRemux.push('video-codec');
   }
-  // Audio the player doesn't take is converted to AAC; HLS carries every track and its subtitles.
-  const converts = player.audio.some((entry) => entry.codec === 'aac');
-  if (!converts) notRemux.push(...audio.filter((b) => b !== 'audio-track'));
+  // Every track becomes AAC (or stays it), and HLS carries them all and the subtitles.
+  const aac = player.audio.some((entry) => entry.codec === 'aac');
+  if (!aac && source.tracks.audio.length > 0) notRemux.push('audio-codec');
 
   const delivery =
     notDirect.length === 0 ? 'direct' : notRemux.length === 0 ? 'remux' : 'transcode';
@@ -263,6 +266,26 @@ const BROWSER: PlayerCapabilities = {
     { codec: 'flac' },
   ],
 };
+
+/** What plays nearly everywhere: whom a request for `remux` without `player` is made for. */
+export const PLAIN_PLAYER: PlayerCapabilities = {
+  containers: [],
+  video: [H264],
+  audio: [{ codec: 'aac', maxChannels: 2 }],
+};
+
+/** What the player has an engine copy and convert; undefined when it takes no codec a remux can carry. */
+export function remuxCodecs(player: PlayerCapabilities): Omit<RemuxRequest, 'accepts'> | undefined {
+  const videoCodecs = REMUX_VIDEO_CODECS.filter((codec) =>
+    player.video.some((entry) => entry.codec === codec),
+  );
+  if (videoCodecs.length === 0) return undefined;
+  // Stereo unless the player names a higher number: any decoder takes it.
+  const channels = player.audio
+    .filter((entry) => entry.codec === 'aac')
+    .map((entry) => entry.maxChannels ?? 2);
+  return { videoCodecs, maxAudioChannels: Math.min(Math.max(1, ...channels), 8) };
+}
 
 /**
  * Typical players, to learn from real sources what direct play and remux would

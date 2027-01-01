@@ -3,8 +3,7 @@
  * okf:architecture/rendition-and-bandwidth, okf:concept/media-tokens, okf:concept/delivery-modes, okf:architecture/core-v1-api, okf:architecture/media-gateway).
  *
  * Response enums are declared in full even where phase 2 doesn't produce a
- * value yet (`status: 'preparing'`, `mode: 'full'`, `delivery: 'direct' |
- * 'remux'`), because adding a value to a response enum later breaks `/v1`
+ * value yet (`delivery: 'direct'` for a source that isn't live), because adding a value to a response enum later breaks `/v1`
  * clients. Request enums may grow. Raw `Stream`s and engine `mediaURL`s never
  * appear here (okf:architecture/secrets-policy). Plain zod without transforms, so every schema maps
  * one-to-one onto JSON Schema.
@@ -179,7 +178,7 @@ export const SessionTracksSchema = z
   .object({
     audio: z.array(MediaTrackSchema).meta({
       description:
-        'Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, the audio is muxed into the video and there is nothing to select.',
+        'Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track.',
     }),
     subtitles: z.array(MediaTrackSchema).meta({
       description:
@@ -223,11 +222,11 @@ export const PlaybackSessionSchema = z
     }),
     delivery: z.enum(DELIVERIES).meta({
       description:
-        'How media reaches players: `transcode`, or `direct` once a live source was chosen (it is proxied, not transcoded). Fixed once `ready`.',
+        'How media reaches players: `transcode`; `remux`, when the request asked for it: the video as it is, in HLS; or `direct` once a live source was chosen (it is proxied, not transcoded). Fixed once `ready`.',
     }),
     mediaEntry: z.enum(MEDIA_ENTRIES).meta({
       description:
-        'The file a player opens under `/media/{token}/`: `master.m3u8` for `transcode` and for a `live` session, `stream` for any other `direct` and for `remux`. A token response gives the full `mediaPath`.',
+        'The file a player opens under `/media/{token}/`: `master.m3u8` for `transcode`, `remux` and a `live` session, `stream` for any other `direct`. A token response gives the full `mediaPath`.',
     }),
     mode: z.enum(SESSION_MODES),
     highRes: z.enum(HIGH_RES_POLICIES),
@@ -244,7 +243,7 @@ export const PlaybackSessionSchema = z
     status: z.enum(PLAYBACK_SESSION_STATUSES),
     failureReason: z.string().optional().meta({
       description:
-        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap; try again shortly), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
+        'Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap, or remuxes as many sessions as it can; try again shortly, `delivery-unavailable`: the source, the player or the engine rules out the delivery asked for; `transcode` may still play it), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).',
       example: 'needs-prepare',
     }),
     progress: EngineStatusSchema.optional(),
@@ -274,7 +273,7 @@ export const CreateSessionSchema = z
     }),
     delivery: z.enum(DELIVERY_REQUESTS).optional().meta({
       description:
-        'Default `auto`: `transcode`, or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `direct` and `remux` get `501`.',
+        'Default `auto`: `transcode`, or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), suits one player per session, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.',
     }),
     mode: z.enum(SESSION_MODES).optional().meta({
       description:
@@ -286,7 +285,7 @@ export const CreateSessionSchema = z
     quality: SessionQualitySchema.optional(),
     player: PlayerCapabilitiesSchema.optional().meta({
       description:
-        "What the player can play, so that Multitap can choose the cheapest delivery for it. Not acted on yet: Multitap logs what it would choose, and the session is the same as without it. Not part of the session's identity while that is so.",
+        "What the player can play, so that Multitap can choose the cheapest delivery for it. For `delivery: 'remux'` it says what may be copied, and is part of the session's identity; without it only 8-bit H.264 is, with stereo audio. For any other it isn't acted on yet: Multitap logs what it would choose, and the session is the same as without it.",
     }),
     readyBy: timestamp.optional().meta({
       description:
@@ -371,7 +370,7 @@ export const MediaTokenSchema = z
     sessionId: z.string(),
     mediaPath: z.string().meta({
       description:
-        'Path on the media listener: `/media/{token}/master.m3u8` for a transcode and for a live session, `/media/{token}/stream` for any other direct delivery and for remux.',
+        'Path on the media listener: `/media/{token}/master.m3u8` for a transcode, a remux and a live session, `/media/{token}/stream` for any other direct delivery.',
       example: '/media/eyJhbGciOiJIUzI1NiJ9.e30.sig/master.m3u8',
     }),
     mediaUrl: z.string().optional().meta({

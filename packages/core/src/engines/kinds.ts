@@ -7,11 +7,11 @@ import type { Delivery, EngineKind } from '@multitap/api';
 
 /**
  * The deliveries built for each kind. `direct` for a live source isn't listed:
- * the engine that transcodes passes it on. A kind with none can't be registered.
+ * the engine that transcodes passes it on.
  */
 export const KIND_DELIVERIES: Readonly<Record<EngineKind, readonly Delivery[]>> = {
   rivulet: ['transcode'],
-  stremio: [],
+  stremio: ['remux'],
 };
 
 /** Whether requests that name no engine may fall to this one: it must play any source. */

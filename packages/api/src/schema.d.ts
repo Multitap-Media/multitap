@@ -1180,7 +1180,7 @@ export interface components {
             /** @description Engine to play on. A candidate's engine affinity wins; default `MULTITAP_SELECTION_DEFAULT_ENGINE`, else the only engine there is. */
             engine?: string;
             /**
-             * @description Default `auto`: `transcode`, or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `direct` and `remux` get `501`.
+             * @description Default `auto`: `transcode`, or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), suits one player per session, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.
              * @enum {string}
              */
             delivery?: "auto" | "direct" | "remux" | "transcode";
@@ -1196,7 +1196,7 @@ export interface components {
             highRes?: "off" | "prepareOnly" | "on";
             quality?: components["schemas"]["SessionQuality"];
             /**
-             * @description What the player can play, so that Multitap can choose the cheapest delivery for it. Not acted on yet: Multitap logs what it would choose, and the session is the same as without it. Not part of the session's identity while that is so.
+             * @description What the player can play, so that Multitap can choose the cheapest delivery for it. For `delivery: 'remux'` it says what may be copied, and is part of the session's identity; without it only 8-bit H.264 is, with stereo audio. For any other it isn't acted on yet: Multitap logs what it would choose, and the session is the same as without it.
              * @example {
              *       "containers": [
              *         "mp4"
@@ -1290,7 +1290,7 @@ export interface components {
             /** @description The engine accepts per-session quality and TTL overrides (upstream #25). */
             sessionOverrides: boolean;
             /**
-             * @description Live sessions the engine transcodes at once without stalling. Multitap warns (or, with `MULTITAP_ENGINE_ADMISSION=reject`, refuses) a new session when the engine's resolving and recently playing sessions already reach it.
+             * @description Live sessions the engine transcodes at once without stalling. For kind `stremio`, the sessions it remuxes at once: a hard limit, and never more than its own `transcodeConcurrency` setting (1 unless raised). Multitap warns (or, with `MULTITAP_ENGINE_ADMISSION=reject`, refuses) a new session when the engine's resolving and recently playing sessions already reach it.
              * @example 2
              */
             liveConcurrency: number;
@@ -1354,12 +1354,12 @@ export interface components {
             /** @description The engine serves local content. */
             localAddon?: boolean;
             /**
-             * @description The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio`, the API of Stremio's own server, isn't built yet and gets `501`.
+             * @description The API the engine speaks: `rivulet` (the default) is Rivulet Engine's. `stremio` is the API of Stremio's own server, 4.25.0 or later, which copies video for `delivery: 'remux'` and plays nothing else.
              * @enum {string}
              */
             kind?: "rivulet" | "stremio";
             /**
-             * @description What Multitap may have the engine produce. Omitted: everything built for its kind, which is `transcode` for `rivulet`. A delivery its kind lacks gets `400`.
+             * @description What Multitap may have the engine produce. Omitted: everything built for its kind: `transcode` for `rivulet`, `remux` for `stremio`. A delivery its kind lacks gets `400`.
              * @example [
              *       "transcode"
              *     ]
@@ -1643,7 +1643,7 @@ export interface components {
             subject: string;
             sessionId: string;
             /**
-             * @description Path on the media listener: `/media/{token}/master.m3u8` for a transcode and for a live session, `/media/{token}/stream` for any other direct delivery and for remux.
+             * @description Path on the media listener: `/media/{token}/master.m3u8` for a transcode, a remux and a live session, `/media/{token}/stream` for any other direct delivery.
              * @example /media/eyJhbGciOiJIUzI1NiJ9.e30.sig/master.m3u8
              */
             mediaPath: string;
@@ -1992,7 +1992,7 @@ export interface components {
             bingeGroup?: string;
             /** @description The audio and subtitle tracks of the playing source, once `ready`. */
             tracks?: {
-                /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, the audio is muxed into the video and there is nothing to select. */
+                /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track. */
                 audio: components["schemas"]["MediaTrack"][];
                 /** @description Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles (PGS, VobSub) are not offered and not listed. */
                 subtitles: components["schemas"]["MediaTrack"][];
@@ -2000,12 +2000,12 @@ export interface components {
             /** @description Index into `tracks.audio` of the track to start with: the first track in the create request's `audioLanguage`, else in its preferred languages (request, else the profile's, else the instance default), default-marked tracks first. Absent with fewer than two audio tracks or no match. The engine can't choose the default audio track, so clients select it (hls.js `audioTrack = audioTrack`). */
             audioTrack?: number;
             /**
-             * @description How media reaches players: `transcode`, or `direct` once a live source was chosen (it is proxied, not transcoded). Fixed once `ready`.
+             * @description How media reaches players: `transcode`; `remux`, when the request asked for it: the video as it is, in HLS; or `direct` once a live source was chosen (it is proxied, not transcoded). Fixed once `ready`.
              * @enum {string}
              */
             delivery: "direct" | "remux" | "transcode";
             /**
-             * @description The file a player opens under `/media/{token}/`: `master.m3u8` for `transcode` and for a `live` session, `stream` for any other `direct` and for `remux`. A token response gives the full `mediaPath`.
+             * @description The file a player opens under `/media/{token}/`: `master.m3u8` for `transcode`, `remux` and a `live` session, `stream` for any other `direct`. A token response gives the full `mediaPath`.
              * @enum {string}
              */
             mediaEntry: "master.m3u8" | "stream";
@@ -2043,7 +2043,7 @@ export interface components {
             /** @enum {string} */
             status: "resolving" | "preparing" | "ready" | "failed" | "released";
             /**
-             * @description Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap; try again shortly), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).
+             * @description Coarse reason for `failed`: an engine reason (`unsupported`, `external`, `live`, `needs-prepare`, `probe-failed`, `too-short`: the source is far shorter than the item, so probably a status video of its addon, `torrent-failed`, `engine-offline`, `engine-error`, `engine-busy`: the engine is at its torrent cap, or remuxes as many sessions as it can; try again shortly, `delivery-unavailable`: the source, the player or the engine rules out the delivery asked for; `transcode` may still play it), a preparation reason for a `full` session (`prepare-unsupported`: the engine has no preparation, `prepare-too-large`: the prepared session does not fit the segment cache of the engine, `prepare-failed`: the preparation job failed twice) or a session one (`no-candidates`, `only-flagged`: every playable source is flagged `destructive` and auto-select skips those, `candidates-exhausted`, `attempts-exhausted`, `interrupted`, `internal-error`).
              * @example needs-prepare
              */
             failureReason?: string;
@@ -4162,15 +4162,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not built yet: `kind` `stremio` */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
         };
     };
     deleteEngine: {
@@ -5581,7 +5572,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlaybackSession"];
                 };
             };
-            /** @description The request failed validation, the engine is unknown, or `readyBy` came without `mode: 'full'` */
+            /** @description The request failed validation, the engine is unknown or lacks the `delivery`, no engine can `remux`, or `readyBy` came without `mode: 'full'` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5626,7 +5617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not built yet: `delivery` `direct` and `remux` */
+            /** @description Not built yet: `delivery` `direct` */
             501: {
                 headers: {
                     [name: string]: unknown;

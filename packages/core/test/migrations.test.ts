@@ -226,3 +226,21 @@ describe('0014_engine_kinds', () => {
     expect(rows).toEqual([{ name: 'Home' }]);
   });
 });
+
+describe('0015_remux_sessions', () => {
+  it('leaves the sessions there are alone, and can be undone', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    expect((await migrator.migrateTo('0014_engine_kinds')).error).toBeUndefined();
+    await sql`INSERT INTO engine_sessions (sid, engine_id, session_key, stream_hash, quality_key, media_url, created_at, last_used) VALUES ('s', 'home', 'k', 'h', '', 'u', 1, 1)`.execute(
+      db,
+    );
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    const read = await sql`SELECT sid, remux_json FROM engine_sessions`.execute(db);
+    expect(read.rows).toEqual([{ sid: 's', remux_json: null }]);
+    expect((await migrator.migrateTo('0014_engine_kinds')).error).toBeUndefined();
+    const { rows } = await sql`SELECT * FROM engine_sessions`.execute(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('remux_json');
+  });
+});

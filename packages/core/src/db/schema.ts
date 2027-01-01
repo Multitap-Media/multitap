@@ -100,6 +100,7 @@ export const ENGINE_SESSION_PUBLIC_COLUMNS = [
   'release_next_at',
   'prepared',
   'live',
+  'remux_json',
 ] as const satisfies readonly Exclude<keyof EngineSessionsTable, SecretColumn<'engine_sessions'>>[];
 
 export interface AddonsTable {
@@ -251,6 +252,8 @@ export interface EngineSessionsTable {
    * and the engine holds no HLS session under `sid`.
    */
   live: Generated<number>;
+  /** A `RemuxSession` (engines/remux.ts) as JSON; null unless the engine remuxes it (migration 0015). */
+  remux_json: Generated<string | null>;
 }
 
 export type EngineSessionRow = Selectable<EngineSessionsTable>;

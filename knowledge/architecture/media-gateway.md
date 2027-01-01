@@ -25,13 +25,17 @@ the client.
     exact names are settled in its PR)
 /media/{mediaToken}/ext/sub/{fileId}.vtt[?offsetMs=] → an addon subtitle for the session's item, as WebVTT,
                                           shifted by the session's offset plus offsetMs (okf:architecture/core-v1-api)
-/media/{mediaToken}/stream             → direct play or remux sessions only (okf:concept/delivery-modes): the source
-                                          bytes with Range passed through, or the remuxed stream
+/media/{mediaToken}/stream             → direct play sessions only, planned (okf:concept/delivery-modes): the
+                                          source bytes with Range passed through
+/media/{mediaToken}/{track}.m3u8, {track}/init.mp4, {track}/segment{n}.(m4s|vtt)
+                                       → remux sessions only (okf:architecture/remux-engine);
+                                          track ∈ video0 | audio\d+ | subtitle\d+
 ```
 
 - All child URIs in server-go's playlists are **relative**, so hls.js resolves
   them under the same `/media/{mediaToken}/` prefix. No playlist rewriting is
-  needed.
+  needed. A remux session's are rewritten: Stremio's server puts the source URL
+  in them ([[architecture/remux-engine]]).
 - The token names the playback session, and a session plays one source, so
   old and new sources can't be mixed.
 - A released session returns `410`; the client then asks its backend what's
