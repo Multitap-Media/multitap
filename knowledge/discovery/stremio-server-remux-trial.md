@@ -7,7 +7,7 @@ generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:00Z" }
 status: draft
 ---
 
-Multitap needs a remux output that Rivulet Engine won't carry ([[process/upstream-engine-asks]]). Stremio's own streaming server copies video on the same `/hlsv2` API family, so it was tried as a second engine, for remux only. It works, with one serious limit: it refuses to copy some ordinary films (below). No decision has been made to use it.
+Multitap needs a remux output that Rivulet Engine won't carry ([[process/upstream-engine-asks]]). Stremio's own streaming server copies video on the same `/hlsv2` API family, so it was tried as a second engine, for remux only. It works, with one serious limit: it refuses to copy some ordinary films (below). It was then chosen, unmodified ([[decision/stremio-server-for-remux]]).
 
 **Setup.** `server.js` v4.22.5 and v4.25.0 from Stremio's download host, on Windows with Node 26 and ffmpeg 9.1, bound to loopback. Two generated 96 s, 720p MKV files: H.264 High with AC-3 5.1, and open-GOP HEVC Main 10 with E-AC-3 5.1; each with a second AAC track. Requests named `videoCodecs=h264,hevc`, `audioCodecs=aac` and `maxAudioChannels=2`. A small page server stood in for the gateway.
 

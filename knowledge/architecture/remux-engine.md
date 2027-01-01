@@ -7,7 +7,7 @@ generated: { by: "agent/claude-opus-5.6", at: "2026-12-31T23:59:30Z" }
 status: draft
 ---
 
-A proposal; nothing here is built or decided. It adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
+A proposal; nothing here is built. Decided: Stremio's server, unmodified, is the first remux engine ([[decision/stremio-server-for-remux]]). The design adds `delivery: 'remux'` ([[concept/delivery-modes]]) without a fork of Rivulet Engine, and makes room for other kinds of engine. The evidence is in [[discovery/stremio-server-remux-trial]]. Names and shapes below are suggestions until their step is built.
 
 ## The idea
 
@@ -95,13 +95,13 @@ The rules are those of [[process/direct-play-plan]], with one more step for `aut
 - **It prints every request URL,** so its console output holds source links and, with a protected source engine, the proxy password. The deployment guide must send that output nowhere.
 - Run it with `CASTING_DISABLED=1` and `NO_HTTPS_SERVER=1`, a pinned version, and ideally on the source engine's host: then the video crosses the network once.
 - It is closed source and downloaded from Stremio by the operator. Multitap doesn't ship it.
-- A small remux service of our own would be another `kind`, and only an adapter is added. The keyframe rule above is the strongest reason for one: replaying the samples' keyframes without it, every file could be cut into segments of at most 12 s.
+- A remux service of our own could replace it later ([[decision/stremio-server-for-remux]]). The keyframe rule above would be the strongest reason: replaying the samples' keyframes without it, every file could be cut into segments of at most 12 s.
 
 ## Build order
 
 Each is one pull request, except the first.
 
-1. **Choose the first remux engine, no code in Multitap:** run the keyframe rule over more of a real library. If few files are refused, go on with Stremio's server: playback through Rivulet's `/proxy/stream` and a torrent, 4K HDR, audio switching and subtitles on an iPhone, two hours without a break. If many are, prototype our own service instead.
+1. **Finish the trial, no code in Multitap:** playback through Rivulet's `/proxy/stream` and a torrent, 4K HDR on a screen, audio switching and subtitles on an iPhone, two hours without a break. It can run beside steps 2 to 4, and must pass before step 5.
 2. **Split source from output,** with no change in behaviour. Existing tests must pass untouched.
 3. **`player` and the choice function,** logged but not acted on. Shared with direct play, whose step 1 it replaces.
 4. **Engine kinds and roles:** descriptor fields, migration, client by kind, health, picking an output engine.
