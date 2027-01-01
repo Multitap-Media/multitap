@@ -1,7 +1,8 @@
-# `pnpm run ci` on Linux and Windows, and the Schemathesis contract run on
-# Linux. The /v1 breaking-change check (oasdiff) and the full-history secrets
-# scan (betterleaks) run on Linux only: they don't depend on the OS, and
-# `pnpm run ci --no-history` leaves them out on Windows.
+# `pnpm run ci` on Linux and Windows, and on Linux the Schemathesis contract run
+# and the check of the knowledge bundle (`okf validate`). The /v1 breaking-change
+# check (oasdiff) and the full-history secrets scan (betterleaks) run on Linux
+# only: they don't depend on the OS, and `pnpm run ci --no-history` leaves them
+# out on Windows.
 # Actions are pinned by commit; Renovate keeps them current.
 name: ci
 
@@ -24,6 +25,8 @@ env:
   OASDIFF_VERSION: 1.34.1
   OASDIFF_SHA256_LINUX: 75775f65b0adebd26a8e013af51a799342dfdc6262d89efa9e3b7bdf89657d90
   SCHEMATHESIS_VERSION: 4.28.0
+  OKF_VERSION: 0.9.1
+  OKF_SHA256_LINUX: 0f3659a7b066b32c51c170d19f42a51cf714f642f7fe8632896f400feed517e5
 
 jobs:
   ci:
@@ -86,3 +89,21 @@ jobs:
       - run: uv tool install "schemathesis==${SCHEMATHESIS_VERSION}"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run contract
+
+  # Broken links, orphans and format errors in knowledge/ fail the job; an index
+  # text that differs from its concept (--drift) is only a warning in the log.
+  # `docs:check` covers the links of the other documents.
+  knowledge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install okf
+        run: |
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSLo "$bin/okf" "https://github.com/okf-memory/okf-agent-memory/releases/download/v${OKF_VERSION}/okf-linux-amd64"
+          echo "${OKF_SHA256_LINUX}  $bin/okf" | sha256sum -c -
+          chmod 755 "$bin/okf"
+          echo "$bin" >> "$GITHUB_PATH"
+      - run: okf validate knowledge --strict --drift

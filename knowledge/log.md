@@ -1,4 +1,5 @@
 ## 2027-01-01
+* **Update**: CI checks this bundle (`okf validate knowledge --strict --drift`, a job of its own in `.github/workflows/ci.yml`). Updated `architecture/toolchain.md`.
 * **Update**: `decision/engines-do-not-chain.md` is revised (maintainer): engines still never chain, but one engine per session is no longer a rule. Its title and description changed, with the `decision/index.md` and `project-map.md` entries.
 * **Update**: Each viewer of a remux session has an engine session of their own. Updated `architecture/remux-engine.md` (limits, its open question), `concept/delivery-modes.md` and `discovery/stremio-server-remux-trial.md`.
 * **Update**: `discovery/stremio-server-remux-trial.md` gains a run on an iPhone through a complete Multitap with both engines, and what a full-range HDR film and Dolby Vision profile 5 look like there.
