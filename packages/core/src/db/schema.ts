@@ -64,6 +64,7 @@ export const PLAYBACK_SESSION_PUBLIC_COLUMNS = [
   'released_at',
   'tracks_json',
   'media_json',
+  'file_name',
   'audio_track',
   'binge_group',
   'profile_id',
@@ -109,6 +110,8 @@ export interface AddonsTable {
   /** Secret: manifest URLs embed debrid and other keys (okf:architecture/secrets-policy). Never logged or returned. */
   manifest_url: string;
   enabled: Generated<number>;
+  /** 0/1: a provider of local content (migration 0019). */
+  local: Generated<number>;
   /** Addon order (okf:concept/addon-aggregation); lower first. */
   position: number;
   manifest_json: string;
@@ -206,6 +209,8 @@ export interface PlaybackSessionsTable {
   tracks_json: string | null;
   /** The playing source's probe (`SessionMedia` as JSON; migration 0016), once ready. No URL or name. */
   media_json: string | null;
+  /** The playing source's file name, from its addon (migration 0017). Never a URL or a path. */
+  file_name: string | null;
   /** Index into the tracks' `audio` to start with (the request's audio language), once ready. */
   audio_track: number | null;
   /** The playing source's `behaviorHints.bingeGroup`, once ready. */

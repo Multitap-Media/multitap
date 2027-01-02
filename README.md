@@ -299,8 +299,20 @@ curl localhost:8080/v1/admin/addons -H "Authorization: Bearer $ADMIN_KEY"
 
 Add a streams addon the same way. Its manifest URL may carry a debrid key: Multitap
 keeps it in its database and never returns or logs it. `PUT
-/v1/admin/addons/order`, `PATCH /v1/admin/addons/{id}` (enable/disable) and the
+/v1/admin/addons/order`, `PATCH /v1/admin/addons/{id}` (enable/disable, `local`) and the
 refresh routes manage the collection.
+
+An addon that serves your own library, such as
+[Streemarr](https://codeberg.org/nicklog/streemarr) for Radarr and Sonarr, can be
+marked as **local content**, so its sources rank above all others:
+
+```bash
+curl -X PATCH localhost:8080/v1/admin/addons/$ADDON_ID -H "Authorization: Bearer $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{"local":true}'
+```
+
+Install such an addon in Multitap directly. Behind an aggregator like AIOStreams
+its sources arrive mixed with others, and marking the aggregator would mark them all.
 
 ### 4. Sources
 
@@ -634,6 +646,7 @@ these; higher is better, penalties are subtracted.
 | `binge` | `matchBonus` | 5000 | The candidate's `bingeGroup` is the request's `preferBingeGroup` (auto-next) |
 | `lastSource` | `matchBonus` | 4000 | The source the request's profile last played for this video (`lastUsed`) |
 | `debrid` | `uncachedPenalty` | 2000 | A debrid link the addon marks as not cached (`[RD download]`, `[RD⬇️]`, an hourglass `⏳`): ranks below healthy cached and torrent sources, still playable |
+| `local` | `matchBonus` | 15000 | The source comes from an addon marked `local` and states no other episode: above every other tier and bonus together |
 | `safety` | `titlePatterns` | `delete all`, `remove all`, `clear all`, `wipe`, `purge all`, `format` | Plain phrases (whole words, any case) in an item's name or a source's name or description that flag it `destructive` |
 | | `idPrefixes` | none | Item ids starting with one of these are flagged `destructive`, with all their sources |
 
@@ -645,7 +658,7 @@ source lists (`explain` names the matching setting). Nothing is hidden and
 scores don't change, but auto-select never picks a flagged source: with only
 flagged ones the session fails with `only-flagged`. A source picked by key
 still plays, with a warning in the log. A `PUT` preset may leave out `binge`,
-`lastSource`, `debrid` and `safety`; they take the defaults. Lists replace
+`lastSource`, `debrid`, `safety` and `local`; they take the defaults. Lists replace
 whole on `PATCH`, for example
 `-d '{"safety":{"idPrefixes":["someprefix"]}}'`.
 
@@ -655,7 +668,9 @@ Season and complete packs that contain the episode are not penalised. A title
 counts as different only when no release line names the item (case, accents,
 punctuation and a leading article ignored), none states its year, and the
 exact episode isn't stated; translated or romanized names without either
-(e.g. `Shingeki no Kyojin` for Attack on Titan) still score as different.
+(e.g. `Shingeki no Kyojin` for Attack on Titan) still score as different. A
+`local` addon finds its files by id, so only a stated other episode counts
+against its sources.
 
 ### Logs and secrets
 

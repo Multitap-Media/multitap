@@ -44,7 +44,7 @@ import type { Clock } from '../lib/clock.ts';
 import type { IdGenerator } from '../lib/ids.ts';
 import type { Logger } from '../log.ts';
 import type { LastSourceRecord, ProfileSelection } from '../library/service.ts';
-import { bingeGroupOf, toCandidate } from '../selection/candidates.ts';
+import { bingeGroupOf, fileNameOf, toCandidate } from '../selection/candidates.ts';
 import { chooseAudioTrack, resolvePreferredLanguages } from '../selection/language.ts';
 import { sortByRank } from '../selection/rank.ts';
 import type { StreamStore } from '../selection/stream-store.ts';
@@ -313,6 +313,7 @@ export function sessionView(
   if (record.failureReason !== null) view.failureReason = record.failureReason;
   if (record.bingeGroup !== null) view.bingeGroup = record.bingeGroup;
   if (record.media !== null) view.media = record.media;
+  if (record.fileName !== null) view.fileName = record.fileName;
   if (record.tracks !== null) view.tracks = record.tracks;
   if (record.audioTrack !== null) view.audioTrack = record.audioTrack;
   if (record.profileId !== null) view.profileId = record.profileId;
@@ -1506,6 +1507,7 @@ export class SessionService {
           quality: handle.quality ?? null,
           tracks,
           media,
+          fileName: fileNameOf(stream) ?? null,
           audioTrack: audioTrack ?? null,
           bingeGroup: bingeGroupOf(stream) ?? null,
           live: prepared.live === true,

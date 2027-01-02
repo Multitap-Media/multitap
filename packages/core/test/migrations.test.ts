@@ -263,3 +263,54 @@ describe('0016_session_media', () => {
     expect(await columns()).toContain('media_json');
   });
 });
+
+describe('0018_media_dolby_vision', () => {
+  it('rewrites stored Dolby Vision sources, both ways, and no others', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    expect((await migrator.migrateTo('0017_session_file_name')).error).toBeUndefined();
+    const before: Record<string, object> = {
+      dv8: { container: 'mkv', video: { codec: 'hevc', hdr: 'dv', dvProfile: 8 } },
+      sdr: { video: { codec: 'h264', hdr: 'none' } },
+    };
+    for (const [id, media] of Object.entries(before)) {
+      await sql`INSERT INTO playback_sessions
+        (id, item_type, item_id, source_json, delivery, mode, high_res, status, token_epoch,
+          created_at, updated_at, last_access, media_json)
+        VALUES (${id}, 'movie', 'tt1', '{}', 'remux', 'play', 'off', 'ready', 0, 1, 1, 1,
+          ${JSON.stringify(media)})`.execute(db);
+    }
+    const stored = async () =>
+      Object.fromEntries(
+        (
+          await sql<{ id: string; media_json: string }>`
+            SELECT id, media_json FROM playback_sessions`.execute(db)
+        ).rows.map(({ id, media_json }) => [id, JSON.parse(media_json) as object]),
+      );
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    expect(await stored()).toEqual({
+      dv8: { container: 'mkv', video: { codec: 'hevc', dolbyVision: { profile: 8 } } },
+      sdr: before.sdr,
+    });
+    expect((await migrator.migrateTo('0017_session_file_name')).error).toBeUndefined();
+    expect(await stored()).toEqual(before);
+  });
+});
+
+describe('0019_addon_local', () => {
+  it('leaves the addons there are unmarked, and can be undone', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    expect((await migrator.migrateTo('0018_media_dolby_vision')).error).toBeUndefined();
+    await sql`INSERT INTO addons (id, manifest_url, position, manifest_json, manifest_fetched_at, created_at) VALUES ('a', 'u', 0, '{}', 1, 1)`.execute(
+      db,
+    );
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    const read = await sql`SELECT id, local FROM addons`.execute(db);
+    expect(read.rows).toEqual([{ id: 'a', local: 0 }]);
+    expect((await migrator.migrateTo('0018_media_dolby_vision')).error).toBeUndefined();
+    const { rows } = await sql`SELECT * FROM addons`.execute(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('local');
+  });
+});

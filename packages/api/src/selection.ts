@@ -152,7 +152,7 @@ export const ScoreContributionSchema = z
   .object({
     rule: z.string().meta({
       description:
-        'Stable rule id: `tier`, `uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...',
+        'Stable rule id: `tier`, `uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...',
       example: 'decodeCost',
     }),
     points: z
@@ -238,6 +238,10 @@ export const SourceCandidateSchema = z
     lastUsed: z.literal(true).optional().meta({
       description:
         "Present (true) when the list was asked for a profile (`profileId`) and this is the source the profile last played for this video (its `key` equals the profile's `lastSource.sourceIdentity`). Ranked up by `lastSource.matchBonus`.",
+    }),
+    local: z.literal(true).optional().meta({
+      description:
+        'Present (true) when the source comes from an addon marked as a provider of local content (`PATCH /v1/admin/addons/{id}`). Ranked up by `local.matchBonus`.',
     }),
     flags: ItemFlagsSchema.optional(),
     explain: SourceExplainSchema.optional().meta({

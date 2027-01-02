@@ -21,7 +21,7 @@ the same list ordered by `score` instead. Nothing is hidden in either order.
 **`explain=true`** (default `false`, also on `streams.partial` events) adds an
 `explain` object to each candidate: `contributions`, the ordered rules that moved
 the score, each `{rule, points, detail?}` with a stable rule id (`tier`,
-`uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`,
+`uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`,
 `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, …)
 and signed points; `weights`, the ranking settings behind those rules, by name
 (`tiers.http`); and `playability`, the rule 1 verdict (`playable`,
@@ -46,7 +46,7 @@ and the request's `highRes` policy:
      `playableWhen: 'prepared'`: a session for it needs `mode: 'full'` or a
      `readyBy`. `on` exists for future engines where `liveMaxHeight` is
      higher; the engine limit still wins.
-2. Debrid-cached > HTTP > healthy torrent (seeders) > weak torrent. A debrid
+2. **Local content** > debrid-cached > HTTP > healthy torrent (seeders) > weak torrent. A debrid
    link the addon marks as **not cached** (`parsed.cached: false`: Torrentio's
    `[RD download]`, Comet's `[RD⬇️]`, an hourglass `⏳` in the label as
    MediaFusion uses) is tiered
@@ -56,6 +56,11 @@ and the request's `highRes` policy:
    still reaches it when nothing better plays. Markers core doesn't know leave
    `cached` unset (found in the 2026-10-06 MediaFusion test, where uncached
    sources ranked as plain HTTP; again on 2026-12-28 with Comet's arrow).
+   A source is local when an admin marked its addon `local`
+   ([[decision/local-content-by-addon-flag]]). It keeps its HTTP tier and gains
+   `local.matchBonus` (rule `local`, default `15000`): more than any other tier
+   with the binge and last-source bonuses, whatever the local file's HDR, codec
+   or size costs. It changes the score only: what isn't playable stays so.
 3. **SDR preferred.** HDR10/HDR10+/HLG are penalized heavily on an engine whose
    `tonemap` is false, because they'd look washed out. With tone mapping on (the
    reference engine runs #27), the penalty only reflects its CPU cost: small for
@@ -99,8 +104,12 @@ and the request's `highRes` policy:
      `release.titleMismatchPenalty`): `10000` and `20000`, far below any
      matching playable candidate. Season and complete packs containing the
      episode are not penalised; episode numbers without a season prove nothing.
+   - A local source (rule 2) is never a title mismatch: its addon finds files by
+     id, and its text may not name the title (Streemarr's description is
+     `EN; Bluray-1080p; x265`, with the release name only in the file name). One
+     stating another episode is penalised, and gets no `local` bonus.
 8. Also, as built: a small bonus for resolution up to `liveMaxHeight` (so 480p and
    1080p don't tie), a penalty for candidates that only play when prepared (live
    ones first), and a large penalty for CAM/telesync/screener releases.
 
-Related: [[concept/addon-aggregation]], [[concept/ranking-settings]], [[decision/auto-select-and-fallback]], [[decision/destructive-items-flagged]], [[architecture/normalized-addon-types]], [[concept/engine-descriptor]], [[architecture/last-source-per-item]].
+Related: [[decision/local-content-by-addon-flag]], [[concept/addon-aggregation]], [[concept/ranking-settings]], [[decision/auto-select-and-fallback]], [[decision/destructive-items-flagged]], [[architecture/normalized-addon-types]], [[concept/engine-descriptor]], [[architecture/last-source-per-item]].

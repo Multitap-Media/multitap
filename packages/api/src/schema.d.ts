@@ -159,7 +159,10 @@ export interface paths {
         delete: operations["removeAddon"];
         options?: never;
         head?: never;
-        /** Enable or disable an addon */
+        /**
+         * Enable or disable an addon, or mark it as local content
+         * @description Absent fields stay as they are. Applies to the next source list.
+         */
         patch: operations["updateAddon"];
         trace?: never;
     };
@@ -988,6 +991,8 @@ export interface components {
              */
             configurationUrl: string | null;
             enabled: boolean;
+            /** @description An admin marked the addon as a provider of local content (the operator's own library). Its sources carry `local` and are ranked up by `local.matchBonus`. */
+            local: boolean;
             /** @description Collection order; 0 is asked first. */
             position: number;
             /**
@@ -1697,15 +1702,18 @@ export interface components {
              */
             bitDepth?: number;
             /**
-             * @description `none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have.
+             * @description `none` for SDR; absent when unknown. Of a Dolby Vision source it is what a player without Dolby Vision shows, and absent when that looks wrong (profile 5) or is unknown.
              * @enum {string}
              */
-            hdr?: "none" | "hdr10" | "hdr10+" | "dv" | "hlg";
-            /**
-             * @description Dolby Vision profile, where the engine shows it.
-             * @example 8
-             */
-            dvProfile?: number;
+            hdr?: "none" | "hdr10" | "hdr10+" | "hlg";
+            /** @description Present for a Dolby Vision source. */
+            dolbyVision?: {
+                /**
+                 * @description Absent when the engine does not show it.
+                 * @example 8
+                 */
+                profile?: number;
+            };
             /** @description Bits per second of the video track, where the file says so. */
             bitrate?: number;
         };
@@ -2043,6 +2051,11 @@ export interface components {
                 bitrate?: number;
                 video?: components["schemas"]["MediaVideo"];
             };
+            /**
+             * @description The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.
+             * @example Movie.2026.1080p.WEB-DL.mkv
+             */
+            fileName?: string;
             /** @description The audio and subtitle tracks of the playing source, once `ready`. */
             tracks?: {
                 /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track. */
@@ -2147,8 +2160,21 @@ export interface components {
              * @example 10
              */
             maxBitDepth?: number;
+            /**
+             * @description Most frames per second at this codec and height. For a player that does 4K at 30 and 1080p at 60, give two entries. A source whose frame rate is unknown is let through, unlike with the other limits: few are faster than 30. Absent: any.
+             * @example 60
+             */
+            maxFrameRate?: number;
             /** @description HDR formats the player shows properly. Absent or empty: SDR only. */
-            hdr?: ("hdr10" | "hdr10+" | "dv" | "hlg")[];
+            hdr?: ("hdr10" | "hdr10+" | "hlg")[];
+            /**
+             * @description Dolby Vision profiles the player shows. Absent or empty: none. It then still takes a source whose picture is right without Dolby Vision (the source's `media.video.hdr`) and that the rest of the entry allows.
+             * @example [
+             *       5,
+             *       8
+             *     ]
+             */
+            dolbyVision?: number[];
         };
         Problem: {
             /** @example about:blank */
@@ -2412,6 +2438,10 @@ export interface components {
             /** @description The candidate is the source the request's profile last played for this video (`lastUsed`). Above any tier difference, and with `binge.matchBonus` still below the episode mismatch penalty; it never makes an unplayable candidate playable. */
             matchBonus: number;
         };
+        RankingLocal: {
+            /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+            matchBonus: number;
+        };
         RankingRelease: {
             /** @description Pre-release junk, per type. */
             junkPenalty: {
@@ -2457,7 +2487,7 @@ export interface components {
              */
             idPrefixes: string[];
         };
-        /** @description A complete `RankingSettings` document. `binge`, `lastSource`, `debrid` and `safety` may be left out (older presets): they take the defaults. */
+        /** @description A complete `RankingSettings` document. `binge`, `lastSource`, `debrid`, `safety` and `local` may be left out (older presets): they take the defaults. */
         RankingSettingsInput: {
             tiers: components["schemas"]["RankingTiers"];
             hdr: components["schemas"]["RankingHdr"];
@@ -2471,6 +2501,7 @@ export interface components {
             lastSource?: components["schemas"]["RankingLastSource"];
             debrid?: components["schemas"]["RankingDebrid"];
             safety?: components["schemas"]["RankingSafety"];
+            local?: components["schemas"]["RankingLocal"];
         };
         /** @description Any subset of `RankingSettings`; unknown fields are rejected. */
         RankingSettingsPatch: {
@@ -2614,6 +2645,10 @@ export interface components {
                  */
                 idPrefixes?: string[];
             };
+            local?: {
+                /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+                matchBonus?: number;
+            };
         };
         RankingSettingsView: {
             /** @description What ranking uses now. */
@@ -2630,6 +2665,7 @@ export interface components {
                 lastSource: components["schemas"]["RankingLastSource"];
                 debrid: components["schemas"]["RankingDebrid"];
                 safety: components["schemas"]["RankingSafety"];
+                local: components["schemas"]["RankingLocal"];
             };
             /** @description Multitap's built-in values. */
             defaults: {
@@ -2645,6 +2681,7 @@ export interface components {
                 lastSource: components["schemas"]["RankingLastSource"];
                 debrid: components["schemas"]["RankingDebrid"];
                 safety: components["schemas"]["RankingSafety"];
+                local: components["schemas"]["RankingLocal"];
             };
             /** @description Only what an operator changed. */
             overrides: {
@@ -2788,6 +2825,10 @@ export interface components {
                      */
                     idPrefixes?: string[];
                 };
+                local?: {
+                    /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+                    matchBonus?: number;
+                };
             };
         };
         RankingSize: {
@@ -2835,7 +2876,7 @@ export interface components {
         };
         ScoreContribution: {
             /**
-             * @description Stable rule id: `tier`, `uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...
+             * @description Stable rule id: `tier`, `uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...
              * @example decodeCost
              */
             rule: string;
@@ -3018,6 +3059,11 @@ export interface components {
              * @enum {boolean}
              */
             lastUsed?: true;
+            /**
+             * @description Present (true) when the source comes from an addon marked as a provider of local content (`PATCH /v1/admin/addons/{id}`). Ranked up by `local.matchBonus`.
+             * @enum {boolean}
+             */
+            local?: true;
             flags?: components["schemas"]["ItemFlags"];
             /** @description The rules behind `score` and `playable`. Only with `explain=true`. */
             explain?: {
@@ -3110,6 +3156,8 @@ export interface components {
         };
         UpdateAddon: {
             enabled?: boolean;
+            /** @description Mark the addon as a provider of local content: its sources rank above all others (`local.matchBonus`). Only for an addon that serves nothing but the operator's own library. */
+            local?: boolean;
         };
         /**
          * @description Each field given replaces the stored value (null clears it); fields left out are kept. Unknown fields are rejected.

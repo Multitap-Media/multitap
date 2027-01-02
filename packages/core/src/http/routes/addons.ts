@@ -131,7 +131,8 @@ const updateRoute = createRoute({
   method: 'patch',
   path: '/v1/admin/addons/{id}',
   operationId: 'updateAddon',
-  summary: 'Enable or disable an addon',
+  summary: 'Enable or disable an addon, or mark it as local content',
+  description: 'Absent fields stay as they are. Applies to the next source list.',
   tags,
   security: BEARER_SECURITY,
   request: {
@@ -229,13 +230,8 @@ export function registerAddonRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
 
   app.openapi(updateRoute, async (c) => {
     const { id } = c.req.valid('param');
-    const { enabled } = c.req.valid('json');
-    const record = await guarded(async () => {
-      if (enabled !== undefined) return deps.addons.collection.setEnabled(id, enabled);
-      const found = await deps.addons.collection.get(id);
-      if (found === undefined) throw new ProblemError(404, 'No addon with this id.');
-      return found;
-    });
+    const changes = c.req.valid('json');
+    const record = await guarded(() => deps.addons.collection.update(id, changes));
     return c.json(addonView(record), 200);
   });
 

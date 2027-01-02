@@ -239,6 +239,19 @@ const JUNK: ReadonlySet<ReleaseSource> = new Set<JunkSource>([
   'workprint',
 ]);
 
+/**
+ * Rule 7. A local addon looks the title up by id in the operator's own library,
+ * and its text need not name it (Streemarr's `English; Bluray-1080p; x264`), so
+ * only a stated other episode counts against it.
+ */
+function mismatchFor(
+  candidate: SourceCandidate,
+  target: MatchTarget | undefined,
+): Mismatch | undefined {
+  if (target === undefined) return undefined;
+  return mismatchOf(candidate, candidate.local === true ? { ...target, name: '' } : target);
+}
+
 /** Rule 7: a different episode of the same show, or a different title. */
 function mismatchPenalty(mismatch: Mismatch | undefined, release: RankingSettings['release']) {
   if (mismatch === 'title') return release.titleMismatchPenalty;
@@ -290,6 +303,11 @@ function contributions(
       'debrid not cached',
     );
   }
+  const mismatch = mismatchFor(candidate, options.target);
+  // Local content leads, whatever its quality; the wrong episode doesn't.
+  if (candidate.local === true && mismatch === undefined) {
+    add('local', s.local.matchBonus, { 'local.matchBonus': s.local.matchBonus });
+  }
   add('hdr', -hdrPenalty(parsed, engine, live, s.hdr), hdrWeights(s.hdr), parsed.hdr);
   add('decodeCost', -decodeCost(parsed, s.decodeCost), {}, parsed.codec ?? 'unknown');
   add('container', -containerPenalty(parsed, live, s.container), {}, parsed.container);
@@ -326,8 +344,7 @@ function contributions(
   if (parsed.source !== undefined && JUNK.has(parsed.source)) {
     add('release', -s.release.junkPenalty[parsed.source as JunkSource], {}, parsed.source);
   }
-  if (options.target !== undefined) {
-    const mismatch = mismatchOf(candidate, options.target);
+  if (mismatch !== undefined) {
     const rule = mismatch === 'title' ? 'titleMismatch' : 'episodeMismatch';
     add(rule, -mismatchPenalty(mismatch, s.release), {
       'release.titleMismatchPenalty': s.release.titleMismatchPenalty,

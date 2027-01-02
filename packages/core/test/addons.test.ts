@@ -139,6 +139,30 @@ describe('/v1/admin/addons', () => {
     ]);
   });
 
+  it('marks an addon as local content, apart from enabling it, and keeps it', async () => {
+    const t = await setup();
+    const torrentio = await fake({ fixture: 'torrentio-rd' });
+    const a = await t.add(torrentio.manifestUrl);
+    expect(a.local).toBe(false);
+    const path = `/v1/admin/addons/${a.id}`;
+    expect((await t.call('PATCH', path, { local: true })).json()).toMatchObject({
+      local: true,
+      enabled: true,
+    });
+    expect((await t.call('PATCH', path, { enabled: false })).json()).toMatchObject({
+      local: true,
+      enabled: false,
+    });
+    expect((await t.call('PATCH', path, { local: 'yes' })).status).toBe(400);
+    const reloaded = new AddonService({
+      config: t.config,
+      db: t.db,
+      logger: t.log.logger,
+      clock: t.clock,
+    });
+    expect((await reloaded.collection.list()).map((r) => r.local)).toEqual([true]);
+  });
+
   it('never returns or logs the manifest URL', async () => {
     const t = await setup();
     const torrentio = await fake({ fixture: 'torrentio-rd', prefix: `/${SECRET}` });

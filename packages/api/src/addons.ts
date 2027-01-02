@@ -106,6 +106,10 @@ export const AddonSchema = z
       example: 'https://torrentio.strem.fun/configure',
     }),
     enabled: z.boolean(),
+    local: z.boolean().meta({
+      description:
+        "An admin marked the addon as a provider of local content (the operator's own library). Its sources carry `local` and are ranked up by `local.matchBonus`.",
+    }),
     position: z.number().int().min(0).meta({ description: 'Collection order; 0 is asked first.' }),
     fetchedAt: timestamp.meta({ description: 'When the cached manifest was last fetched.' }),
     refreshError: AddonRefreshErrorSchema.nullable().meta({
@@ -128,7 +132,13 @@ export const AddAddonSchema = z
 export type AddAddon = z.infer<typeof AddAddonSchema>;
 
 export const UpdateAddonSchema = z
-  .object({ enabled: z.boolean().optional() })
+  .object({
+    enabled: z.boolean().optional(),
+    local: z.boolean().optional().meta({
+      description:
+        "Mark the addon as a provider of local content: its sources rank above all others (`local.matchBonus`). Only for an addon that serves nothing but the operator's own library.",
+    }),
+  })
   .meta({ id: 'UpdateAddon' });
 export type UpdateAddon = z.infer<typeof UpdateAddonSchema>;
 

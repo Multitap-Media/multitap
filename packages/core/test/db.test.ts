@@ -118,6 +118,9 @@ describe('database', () => {
       '0014_engine_kinds',
       '0015_remux_sessions',
       '0016_session_media',
+      '0017_session_file_name',
+      '0018_media_dolby_vision',
+      '0019_addon_local',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({
@@ -128,6 +131,7 @@ describe('database', () => {
       manifest_json: { notNull: true, pk: false },
       manifest_fetched_at: { notNull: true, pk: false },
       created_at: { notNull: true, pk: false },
+      local: { notNull: true, pk: false },
     });
     expect(await columns(db, 'engines')).toEqual({
       id: { notNull: true, pk: true },

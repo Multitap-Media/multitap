@@ -24,6 +24,8 @@ export interface AddonRecord {
   /** The manifest URL's hostname: the only part of it that may be shown. */
   host: string;
   enabled: boolean;
+  /** Marked by an admin as a provider of local content: its sources rank first. */
+  local: boolean;
   position: number;
   /** The last good manifest. */
   manifest: Manifest;
@@ -215,6 +217,7 @@ export class AddonCollection {
         manifestUrl: url.href,
         host: url.hostname,
         enabled: true,
+        local: false,
         position: this.#records.length,
         manifest,
         fetchedAt: now,
@@ -269,6 +272,7 @@ export class AddonCollection {
       manifestUrl: url.href,
       host: url.hostname,
       enabled: existing?.enabled ?? true,
+      local: existing?.local ?? false,
       position: existing?.position ?? this.#records.length,
       manifest,
       fetchedAt: now,
@@ -279,19 +283,35 @@ export class AddonCollection {
   }
 
   /** @throws {AddonCollectionError} `not-found` */
-  async setEnabled(id: string, enabled: boolean): Promise<AddonRecord> {
+  setEnabled(id: string, enabled: boolean): Promise<AddonRecord> {
+    return this.update(id, { enabled });
+  }
+
+  /**
+   * Changes what an admin sets on an addon; absent fields stay.
+   *
+   * @throws {AddonCollectionError} `not-found`
+   */
+  async update(
+    id: string,
+    changes: { enabled?: boolean | undefined; local?: boolean | undefined },
+  ): Promise<AddonRecord> {
     await this.#load();
     return this.#exclusive(async () => {
       const record = this.#require(id);
-      if (record.enabled !== enabled) {
+      const { enabled = record.enabled, local = record.local } = changes;
+      const toggled = enabled !== record.enabled;
+      if (toggled || local !== record.local) {
         await this.#db
           .updateTable('addons')
-          .set({ enabled: enabled ? 1 : 0 })
+          .set({ enabled: enabled ? 1 : 0, local: local ? 1 : 0 })
           .where('id', '=', id)
           .execute();
         record.enabled = enabled;
-        this.#changed(id);
-        this.#logger.info({ addonId: id, enabled }, 'addon updated');
+        record.local = local;
+        // `local` only changes ranking: the addon's cached responses stay good.
+        if (toggled) this.#changed(id);
+        this.#logger.info({ addonId: id, enabled, local }, 'addon updated');
       }
       return record;
     });
@@ -534,6 +554,7 @@ export class AddonCollection {
         manifestUrl: row.manifest_url,
         host,
         enabled: row.enabled === 1,
+        local: row.local === 1,
         position: records.length,
         manifest: parsed.data,
         fetchedAt: row.manifest_fetched_at,

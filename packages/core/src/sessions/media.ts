@@ -22,7 +22,10 @@ export function mediaOf(source: SourceFacts): SessionMedia {
   if (bitDepth !== undefined) shown.bitDepth = bitDepth;
   const hdr = MEDIA_HDR.find((format) => format === video.hdr);
   if (hdr !== undefined) shown.hdr = hdr;
-  if (video.dvProfile !== undefined) shown.dvProfile = video.dvProfile;
+  if (video.dolbyVision !== undefined) {
+    const { profile } = video.dolbyVision;
+    shown.dolbyVision = profile === undefined ? {} : { profile };
+  }
   if (video.bitrate !== undefined) shown.bitrate = video.bitrate;
   out.video = shown;
   return out;

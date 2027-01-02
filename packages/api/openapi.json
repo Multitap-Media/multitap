@@ -101,6 +101,10 @@
           "enabled": {
             "type": "boolean"
           },
+          "local": {
+            "type": "boolean",
+            "description": "An admin marked the addon as a provider of local content (the operator's own library). Its sources carry `local` and are ranked up by `local.matchBonus`."
+          },
           "position": {
             "type": "integer",
             "minimum": 0,
@@ -151,6 +155,7 @@
           "state",
           "configurationUrl",
           "enabled",
+          "local",
           "position",
           "fetchedAt",
           "refreshError"
@@ -1779,16 +1784,21 @@
               "none",
               "hdr10",
               "hdr10+",
-              "dv",
               "hlg"
             ],
-            "description": "`none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have."
+            "description": "`none` for SDR; absent when unknown. Of a Dolby Vision source it is what a player without Dolby Vision shows, and absent when that looks wrong (profile 5) or is unknown."
           },
-          "dvProfile": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Dolby Vision profile, where the engine shows it.",
-            "example": 8
+          "dolbyVision": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Absent when the engine does not show it.",
+                "example": 8
+              }
+            },
+            "description": "Present for a Dolby Vision source."
           },
           "bitrate": {
             "type": "integer",
@@ -2594,6 +2604,11 @@
             },
             "description": "The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles."
           },
+          "fileName": {
+            "type": "string",
+            "description": "The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.",
+            "example": "Movie.2026.1080p.WEB-DL.mkv"
+          },
           "tracks": {
             "type": "object",
             "properties": {
@@ -2819,6 +2834,13 @@
             "description": "Absent: any.",
             "example": 10
           },
+          "maxFrameRate": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Most frames per second at this codec and height. For a player that does 4K at 30 and 1080p at 60, give two entries. A source whose frame rate is unknown is let through, unlike with the other limits: few are faster than 30. Absent: any.",
+            "example": 60
+          },
           "hdr": {
             "type": "array",
             "items": {
@@ -2826,12 +2848,25 @@
               "enum": [
                 "hdr10",
                 "hdr10+",
-                "dv",
                 "hlg"
               ]
             },
-            "maxItems": 4,
+            "maxItems": 3,
             "description": "HDR formats the player shows properly. Absent or empty: SDR only."
+          },
+          "dolbyVision": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "maxItems": 20,
+            "description": "Dolby Vision profiles the player shows. Absent or empty: none. It then still takes a source whose picture is right without Dolby Vision (the source's `media.video.hdr`) and that the rest of the entry allows.",
+            "example": [
+              5,
+              8
+            ]
           }
         },
         "required": [
@@ -3488,6 +3523,20 @@
           "matchBonus"
         ]
       },
+      "RankingLocal": {
+        "type": "object",
+        "properties": {
+          "matchBonus": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+          }
+        },
+        "required": [
+          "matchBonus"
+        ]
+      },
       "RankingRelease": {
         "type": "object",
         "properties": {
@@ -3684,6 +3733,9 @@
           },
           "safety": {
             "$ref": "#/components/schemas/RankingSafety"
+          },
+          "local": {
+            "$ref": "#/components/schemas/RankingLocal"
           }
         },
         "required": [
@@ -3697,7 +3749,7 @@
           "release"
         ],
         "additionalProperties": false,
-        "description": "A complete `RankingSettings` document. `binge`, `lastSource`, `debrid` and `safety` may be left out (older presets): they take the defaults."
+        "description": "A complete `RankingSettings` document. `binge`, `lastSource`, `debrid`, `safety` and `local` may be left out (older presets): they take the defaults."
       },
       "RankingSettingsPatch": {
         "type": "object",
@@ -4143,6 +4195,18 @@
               }
             },
             "additionalProperties": false
+          },
+          "local": {
+            "type": "object",
+            "properties": {
+              "matchBonus": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
@@ -4189,6 +4253,9 @@
               },
               "safety": {
                 "$ref": "#/components/schemas/RankingSafety"
+              },
+              "local": {
+                "$ref": "#/components/schemas/RankingLocal"
               }
             },
             "required": [
@@ -4203,7 +4270,8 @@
               "binge",
               "lastSource",
               "debrid",
-              "safety"
+              "safety",
+              "local"
             ],
             "additionalProperties": false,
             "description": "What ranking uses now."
@@ -4246,6 +4314,9 @@
               },
               "safety": {
                 "$ref": "#/components/schemas/RankingSafety"
+              },
+              "local": {
+                "$ref": "#/components/schemas/RankingLocal"
               }
             },
             "required": [
@@ -4260,7 +4331,8 @@
               "binge",
               "lastSource",
               "debrid",
-              "safety"
+              "safety",
+              "local"
             ],
             "additionalProperties": false,
             "description": "Multitap's built-in values."
@@ -4709,6 +4781,18 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "local": {
+                "type": "object",
+                "properties": {
+                  "matchBonus": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false,
@@ -4888,7 +4972,7 @@
         "properties": {
           "rule": {
             "type": "string",
-            "description": "Stable rule id: `tier`, `uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...",
+            "description": "Stable rule id: `tier`, `uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...",
             "example": "decodeCost"
           },
           "points": {
@@ -5252,6 +5336,13 @@
             ],
             "description": "Present (true) when the list was asked for a profile (`profileId`) and this is the source the profile last played for this video (its `key` equals the profile's `lastSource.sourceIdentity`). Ranked up by `lastSource.matchBonus`."
           },
+          "local": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Present (true) when the source comes from an addon marked as a provider of local content (`PATCH /v1/admin/addons/{id}`). Ranked up by `local.matchBonus`."
+          },
           "flags": {
             "$ref": "#/components/schemas/ItemFlags"
           },
@@ -5508,6 +5599,10 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "local": {
+            "type": "boolean",
+            "description": "Mark the addon as a provider of local content: its sources rank above all others (`local.matchBonus`). Only for an addon that serves nothing but the operator's own library."
           }
         }
       },
@@ -6168,7 +6263,8 @@
     "/v1/admin/addons/{id}": {
       "patch": {
         "operationId": "updateAddon",
-        "summary": "Enable or disable an addon",
+        "summary": "Enable or disable an addon, or mark it as local content",
+        "description": "Absent fields stay as they are. Applies to the next source list.",
         "tags": [
           "admin: addons"
         ],

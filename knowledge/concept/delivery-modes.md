@@ -31,9 +31,11 @@ Transcoding every session is the right default for a watch party but wasteful fo
 
 ## The choice, as built (`direct` is only logged)
 
-`POST /v1/sessions` takes `player`: `containers`, `video` (codec, and optionally `profiles`, `maxHeight`, `maxBitDepth`, `hdr`), `audio` (codec, `maxChannels`), `maxBitrate` and `trackSelection`. `chooseDelivery` (`sessions/delivery.ts`) compares it with the probe and answers direct, else remux, else transcode, with what ruled out each.
+`POST /v1/sessions` takes `player`: `containers`, `video` (codec, and optionally `profiles`, `maxHeight`, `maxBitDepth`, `maxFrameRate`, `hdr`, `dolbyVision`), `audio` (codec, `maxChannels`), `maxBitrate` and `trackSelection`. `chooseDelivery` (`sessions/delivery.ts`) compares it with the probe and answers direct, else remux, else transcode, with what ruled out each.
 
-- **Unknown counts as not playable** wherever the player has a limit. An absent limit means any, except `hdr`, where absent means SDR only.
+- **Unknown counts as not playable** wherever the player has a limit. An absent limit means any, except `hdr` and `dolbyVision`, where absent means SDR only, and none.
+- **Frame rate** is the exception: an unknown one passes `maxFrameRate`. An engine often can't tell 23.976 from 24, few films are faster than 30, and refusing those would cost far more than it saves. Players that do 4K at 30 and 1080p at 60 send an entry for each.
+- **Dolby Vision is judged apart from HDR** (2027-01-02). It lies over a picture that is HDR10, HLG or SDR by itself (profile 8, 7), or one that looks wrong alone (5). `media.video.hdr` says what the picture is without it, from the source's own compatibility id, and is absent for the latter. A player takes such a source if it shows its profile, or shows that other picture. An unknown profile needs a player that shows 5, 7 and 8. Before, `hdr: 'dv'` hid what was underneath, and every player without Dolby Vision got a transcode. Not tried on a real player that shows HDR10 and not Dolby Vision.
 - **Bit depth** comes from the probe, else from the codec's profile. **HDR** comes from the probe; Rivulet Engine's doesn't report it, so more than 8 bits without it is `hdr-unknown` unless the player takes every HDR format.
 - **Container.** ffmpeg has one name for Matroska and WebM; a file with WebM codecs alone counts as WebM.
 - **Bitrate** is the size the addon gives over the duration; without a size it is unknown.

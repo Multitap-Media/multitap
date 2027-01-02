@@ -188,6 +188,15 @@ export const RankingDebridSchema = z
   })
   .meta({ id: 'RankingDebrid' });
 
+export const RankingLocalSchema = z
+  .object({
+    matchBonus: weight.meta({
+      description:
+        'The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable.',
+    }),
+  })
+  .meta({ id: 'RankingLocal' });
+
 /** Longest safety pattern or id prefix. */
 export const SAFETY_PATTERN_MAX_LENGTH = 200;
 /** Most safety patterns or id prefixes. */
@@ -237,6 +246,7 @@ export const RankingSettingsSchema = z
     lastSource: RankingLastSourceSchema,
     debrid: RankingDebridSchema,
     safety: RankingSafetySchema,
+    local: RankingLocalSchema,
   })
   .strict()
   .meta({ id: 'RankingSettings' });
@@ -247,7 +257,7 @@ export type RankingSettings = z.infer<typeof RankingSettingsSchema>;
  * (they take the defaults), so a preset saved before they existed still
  * imports; `GET` always shows them.
  */
-export const RANKING_LATER_GROUPS = ['binge', 'lastSource', 'debrid', 'safety'] as const;
+export const RANKING_LATER_GROUPS = ['binge', 'lastSource', 'debrid', 'safety', 'local'] as const;
 
 /** Body of `PUT /v1/admin/ranking`: a complete document, except that later groups may be missing. */
 export const RankingSettingsInputSchema = RankingSettingsSchema.extend({
@@ -255,12 +265,13 @@ export const RankingSettingsInputSchema = RankingSettingsSchema.extend({
   lastSource: RankingLastSourceSchema.optional(),
   debrid: RankingDebridSchema.optional(),
   safety: RankingSafetySchema.optional(),
+  local: RankingLocalSchema.optional(),
 })
   .strict()
   .meta({
     id: 'RankingSettingsInput',
     description:
-      'A complete `RankingSettings` document. `binge`, `lastSource`, `debrid` and `safety` may be left out (older presets): they take the defaults.',
+      'A complete `RankingSettings` document. `binge`, `lastSource`, `debrid`, `safety` and `local` may be left out (older presets): they take the defaults.',
   });
 export type RankingSettingsInput = z.infer<typeof RankingSettingsInputSchema>;
 
@@ -389,6 +400,12 @@ export const DEFAULT_RANKING_SETTINGS: RankingSettings = {
     titlePatterns: ['delete all', 'remove all', 'clear all', 'wipe', 'purge all', 'format'],
     idPrefixes: [],
   },
+  // On top of the HTTP tier: 18000 before costs. The best other source is a
+  // debrid-cached one with the binge and last-source bonuses, 13400 with its
+  // resolution and language points; a local file with every HDR, codec,
+  // container, size and language cost still scores more than 14000. A stated
+  // other episode doesn't get it, so a wrong local file sinks like any other.
+  local: { matchBonus: 15_000 },
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

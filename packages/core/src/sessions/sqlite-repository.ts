@@ -64,6 +64,7 @@ function fromRow(row: PublicRow): PlaybackSessionRecord {
     releasedAt: row.released_at,
     tracks: parse(row.tracks_json) as SessionTracks | null,
     media: parse(row.media_json) as SessionMedia | null,
+    fileName: row.file_name,
     audioTrack: row.audio_track,
     bingeGroup: row.binge_group,
     profileId: row.profile_id,
@@ -129,6 +130,7 @@ export class SqliteSessionRepository implements SessionRepository {
         released_at: null,
         tracks_json: null,
         media_json: null,
+        file_name: null,
         audio_track: null,
         binge_group: null,
         profile_id: session.profileId ?? null,
@@ -177,6 +179,7 @@ export class SqliteSessionRepository implements SessionRepository {
         quality_json: json(chosen.quality),
         tracks_json: json(chosen.tracks),
         media_json: json(chosen.media),
+        file_name: chosen.fileName,
         audio_track: chosen.audioTrack,
         binge_group: chosen.bingeGroup,
         // A live source isn't transcoded: the engine only proxies it (okf:concept/delivery-modes).

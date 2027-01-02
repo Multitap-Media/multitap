@@ -27,6 +27,32 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+The next release is a minor one (`/v1` changes in a breaking way).
+
+### Breaking changes
+
+- **Dolby Vision has a field of its own.** In a session's `media.video`,
+  `dvProfile` is now `dolbyVision: { profile? }`, and `hdr` is never `dv`: it
+  says what a player without Dolby Vision shows, and is absent when that looks
+  wrong (profile 5) or is unknown. In a `player`, `video[].hdr` no longer takes
+  `dv` (`400`): send the profiles it shows as `video[].dolbyVision`, such as
+  `[5, 8]`. A player without Dolby Vision now gets a profile 8 film as it is when
+  it shows the HDR10 or HLG picture in it; before, it was transcoded.
+  Migration `0018_media_dolby_vision` rewrites stored sessions. Source lists
+  (`parsed.hdr`, `parsed.dvProfile`) are as they were.
+
+### Added and changed
+
+- **A `player` can limit the frame rate** (`video[].maxFrameRate`), by codec and
+  height: give two entries for one that does 4K at 30 and 1080p at 60. A source
+  whose frame rate is unknown is let through.
+- **Local content ranks first.** An admin can mark an addon that serves the
+  operator's own library (Streemarr, for example) with `local: true` on
+  `PATCH /v1/admin/addons/{id}`. Its sources carry `local` and get
+  `local.matchBonus` (a new ranking settings group, `15000`), more than every
+  other tier and bonus together. They aren't scored as a title mismatch, since
+  such an addon finds files by id and may not name the title; a stated other
+  episode still counts. Presets without the `local` group still import.
 - **Everyone who watches a remux session shares one session on Stremio's
   server,** and so one reading of the source and one of the engine's
   `liveConcurrency`. Until now each viewer took one. Multitap keeps the last
@@ -35,6 +61,9 @@ repository; their tags are not part of this repository's history.
   down. To let viewers of one session choose different audio or subtitle tracks
   without delays, raise `transcodeTrackConcurrency` on the server
   (`docs/stremio-engine.md`).
+- **A session has `fileName`,** its playing source's file name as the addon gave
+  it, without any path. Absent when the addon gives none. Show it only to
+  whoever may see the sources.
 
 ## 0.3.0 (2027-01-01)
 

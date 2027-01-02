@@ -357,7 +357,10 @@ export function sourceFacts(probe: ProbeResult, videoSize?: number): SourceFacts
     if (video.bitrate !== undefined) facts.video.bitrate = video.bitrate;
     if (video.profile !== undefined) facts.video.profile = video.profile;
     if (video.bitDepth !== undefined) facts.video.bitDepth = video.bitDepth;
-    if (video.hdr !== undefined) facts.video.hdr = video.hdr.toLowerCase();
+    const hdr = video.hdr?.toLowerCase();
+    // The engine doesn't say what is under it.
+    if (hdr === 'dv') facts.video.dolbyVision = {};
+    else if (hdr !== undefined) facts.video.hdr = hdr;
   }
   if (videoSize !== undefined && videoSize > 0 && probe.durationSec > 0) {
     facts.bitrate = Math.round((videoSize * 8) / probe.durationSec);

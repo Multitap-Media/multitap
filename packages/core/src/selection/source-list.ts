@@ -188,11 +188,20 @@ export async function startSourceList(
     itemReasons.push(...itemFlagReasons({ id: itemId }, settings.safety));
   }
 
+  const localAddons = new Set(
+    [...streamAddons, ...(extraOwner === undefined ? [] : [extraOwner])]
+      .filter((addon) => addon.local)
+      .map((addon) => addon.id),
+  );
   const built = new Map<string, BuiltAddon>();
   function build(outcome: AddonOutcome<'stream'>): BuiltAddon {
     const cached = built.get(outcome.addonId);
     if (cached !== undefined) return cached;
-    const addon = { id: outcome.addonId, name: outcome.addonName };
+    const addon = {
+      id: outcome.addonId,
+      name: outcome.addonName,
+      local: localAddons.has(outcome.addonId),
+    };
     let made = toCandidates(addon, outcome.items, { type });
     const invalid = outcome.items.length - made.length;
     if (extraOwner?.id === outcome.addonId) {
