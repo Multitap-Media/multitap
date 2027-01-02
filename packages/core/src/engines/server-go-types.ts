@@ -61,6 +61,10 @@ export interface ProbeStream {
   hdr?: string;
   profile?: string;
   bitDepth?: number;
+  /** Video: ffprobe's `r_frame_rate`. */
+  fps?: number;
+  /** Bits per second, where the file says so. */
+  bitrate?: number;
 }
 
 /** `/hlsv2/probe?mediaURL=` reshaped (server-go's `reshapeProbeResult`). */

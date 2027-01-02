@@ -58,6 +58,7 @@ import {
   TYPICAL_PLAYERS,
 } from './delivery.ts';
 import { sessionIdentity } from './identity.ts';
+import { mediaOf } from './media.ts';
 import { PrepareJobs } from './prepare-jobs.ts';
 import type { PlaybackSessionRecord, SessionRepository } from './repository.ts';
 import { SubtitleHintResolver } from './subtitle-hints.ts';
@@ -311,6 +312,7 @@ export function sessionView(
   if (record.retainUntil !== null) view.retainUntil = iso(record.retainUntil);
   if (record.failureReason !== null) view.failureReason = record.failureReason;
   if (record.bingeGroup !== null) view.bingeGroup = record.bingeGroup;
+  if (record.media !== null) view.media = record.media;
   if (record.tracks !== null) view.tracks = record.tracks;
   if (record.audioTrack !== null) view.audioTrack = record.audioTrack;
   if (record.profileId !== null) view.profileId = record.profileId;
@@ -1488,6 +1490,7 @@ export class SessionService {
       }
       const now = this.#o.clock();
       const tracks = prepared.tracks ?? null;
+      const media = prepared.source === undefined ? null : mediaOf(prepared.source);
       // The engine can't choose the default audio rendition (server-go marks the
       // file's default), so Multitap resolves the wanted language to an index the
       // client selects: the request's audioLanguage, then its preferred languages.
@@ -1502,6 +1505,7 @@ export class SessionService {
           sid: handle.sid,
           quality: handle.quality ?? null,
           tracks,
+          media,
           audioTrack: audioTrack ?? null,
           bingeGroup: bingeGroupOf(stream) ?? null,
           live: prepared.live === true,
@@ -1519,7 +1523,7 @@ export class SessionService {
           now,
         );
         if (preparing === undefined) return;
-        await this.#prepare.enqueue(preparing, prepared.status.info?.height);
+        await this.#prepare.enqueue(preparing, media?.video?.height);
         this.#o.logger.info(
           { sessionId: id, engineId: handle.engineId, quality: handle.quality },
           'playback session preparing',

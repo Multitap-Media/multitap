@@ -198,8 +198,11 @@ describe('init segments', () => {
     ],
     [
       'Dolby Vision over PQ',
-      { entry: 'hev1', config: [hvcC(), colr(16), box('dvvC', Buffer.alloc(24))] },
-      { codec: 'hevc', profile: 'Main 10', bitDepth: 10, hdr: 'dv' },
+      {
+        entry: 'hev1',
+        config: [hvcC(), colr(16), box('dvvC', Buffer.from([1, 0, 0x10, 0x35, 0x10]))],
+      },
+      { codec: 'hevc', profile: 'Main 10', bitDepth: 10, hdr: 'dv', dvProfile: 8 },
     ],
     [
       'unspecified colours',

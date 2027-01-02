@@ -15,14 +15,14 @@
  * `mediaURL`s are secrets (okf:architecture/secrets-policy): they are stored
  * only in `engine_sessions.media_url` and never logged at `info` and above.
  */
-import type { EngineStatus, EngineMediaInfo } from '@multitap/api';
-import { HDR_FORMATS } from '@multitap/api';
+import type { EngineStatus } from '@multitap/api';
 import { defaultPrivateHostGuard, type PrivateHostGuard } from '@multitap/addon-protocol';
 import type { Db } from '../db/index.ts';
 import type { Clock } from '../lib/clock.ts';
 import type { IdGenerator } from '../lib/ids.ts';
 import type { Logger } from '../log.ts';
 import { detailOf, EngineSessionNotFoundError, isAbort, pointsAtEngine } from './engine-module.ts';
+import { frameRateOf } from './frame-rate.ts';
 import type {
   EngineHandle,
   FetchMediaOptions,
@@ -135,7 +135,12 @@ function factsOf(probe: StremioProbe, init: InitVideo): SourceFacts {
   const video = videoOf(probe);
   if (probe.formatName !== undefined) facts.formatName = probe.formatName;
   if (probe.bitrate !== undefined) facts.bitrate = probe.bitrate;
+  if (probe.durationSec > 0) facts.durationSec = probe.durationSec;
   facts.video = { codec: init.codec };
+  if (video?.width !== undefined) facts.video.width = video.width;
+  const frameRate = probe.keyframes === undefined ? undefined : frameRateOf(probe.keyframes);
+  if (frameRate !== undefined) facts.video.frameRate = frameRate;
+  if (init.dvProfile !== undefined) facts.video.dvProfile = init.dvProfile;
   if (video?.height !== undefined) facts.video.height = video.height;
   if (init.profile !== undefined) facts.video.profile = init.profile;
   if (init.bitDepth !== undefined) facts.video.bitDepth = init.bitDepth;
@@ -143,17 +148,6 @@ function factsOf(probe: StremioProbe, init: InitVideo): SourceFacts {
   const found = init.hdr === 'dv' ? 'dv' : (hdr ?? init.hdr);
   if (found !== undefined) facts.video.hdr = found;
   return facts;
-}
-
-function infoOf(probe: StremioProbe, facts: SourceFacts): EngineMediaInfo {
-  const info: EngineMediaInfo = { durationSec: probe.durationSec };
-  const video = videoOf(probe);
-  if (video?.height !== undefined) info.height = video.height;
-  if (video?.width !== undefined) info.width = video.width;
-  if (facts.video !== undefined) info.codec = facts.video.codec;
-  const hdr = HDR_FORMATS.find((format) => format === facts.video?.hdr);
-  if (hdr !== undefined) info.hdr = hdr;
-  return info;
 }
 
 export class StremioEngineModule implements OwnedEngineModule {
@@ -359,7 +353,7 @@ export class StremioEngineModule implements OwnedEngineModule {
       };
       await this.#store(request, sid, mediaURL, remux);
       made = true;
-      const status: EngineStatus = { phase: 'ready', info: infoOf(probe, facts) };
+      const status: EngineStatus = { phase: 'ready' };
       this.#sessions.set(keyOf(engine.id, sid), {
         engineId: engine.id,
         source,
@@ -374,6 +368,7 @@ export class StremioEngineModule implements OwnedEngineModule {
         ok: true,
         handle: { engineId: engine.id, sid },
         status,
+        source: facts,
         tracks: facts.tracks,
         remux: true,
       };

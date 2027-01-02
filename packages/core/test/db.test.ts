@@ -117,6 +117,7 @@ describe('database', () => {
       '0013_live_sessions',
       '0014_engine_kinds',
       '0015_remux_sessions',
+      '0016_session_media',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({

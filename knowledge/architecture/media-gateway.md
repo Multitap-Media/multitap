@@ -3,7 +3,7 @@ type: Architecture
 title: "Media gateway: URL scheme, status codes, retry, cost and live"
 description: "Core's media listener on its own port: the /media URL scheme with its filename allowlist, relative playlists, check order and status codes, the one-time segment retry (2026-10-14), Range handling, cost, and live HLS as built (sealed child names, what is checked). Proxy behaviour is a separate concept."
 tags: [core, gateway, media, architecture]
-generated: { by: "agent/claude-sonnet-5.5", at: "2026-10-17T02:10:23Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-02T00:36:05Z" }
 code_refs:
   - "packages/core/src/gateway/"
 status: stable
@@ -86,7 +86,7 @@ switches the room to live sync.
   live. A source the engine can't probe (an AES-128 channel on Rivulet Engine
   v0.31.0) is live when its playlist, read through the HLS proxy, shows it:
   the media playlist (the first variant's, for a master) lists segments and
-  has no `#EXT-X-ENDLIST`. Such a session has no `progress.info`
+  has no `#EXT-X-ENDLIST`. Such a session has no `media`
   (2026-11-16, found on the reference engine). With `delivery: 'auto'` and `mode: 'play'` it becomes a live session;
   with `delivery: 'transcode'` or `mode: 'full'`, or on an engine without the
   HLS proxy, it fails with `live` as before ([[architecture/engine-prepare-stream]]).

@@ -106,6 +106,10 @@ export interface FakeProbeStream {
   channels?: number;
   hdr?: string;
   profile?: string;
+  /** ffprobe's `r_frame_rate`; video only, default 24. */
+  fps?: number;
+  /** Bits per second; default 0, as for a file that doesn't say. */
+  bitrate?: number;
 }
 
 export interface FakeProbe {
@@ -1008,8 +1012,8 @@ export class FakeEngine {
           channels: s.track === 'audio' ? (s.channels ?? 2) : 0,
           width: s.width ?? 0,
           height: s.height ?? 0,
-          fps: s.track === 'video' ? 24 : 0,
-          bitrate: 0,
+          fps: s.track === 'video' ? (s.fps ?? 24) : 0,
+          bitrate: s.bitrate ?? 0,
           lang: s.lang ?? '',
           default: s.default ?? false,
           profile: s.profile ?? '',

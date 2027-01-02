@@ -3,7 +3,7 @@ type: Component
 title: "Core engine module: interface and responsibilities"
 description: "The only core code that knows stream internals and engine APIs: the EngineModule interface (prepare, status, release, fetchMedia), the EngineHandle, and how phase 2 built it. Transport, preparation, lifecycle, ahead-preparation and retention are in their own concepts."
 tags: [core, engine, module, component]
-generated: { by: "agent/claude-sonnet-5.5", at: "2026-10-17T02:10:23Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-02T00:36:05Z" }
 code_refs:
   - "packages/core/src/engines/"
 status: stable
@@ -26,12 +26,12 @@ interface EngineModule {
     quality?: { maxHeight?, bitrate? }   // already capped by the caller (okf:architecture/rendition-and-bandwidth)
     onStatus?: (status: EngineStatus) => void   // progress while preparing
     signal?: AbortSignal           // a release aborts a prepare in flight
-  }): Promise<{ ok: true, handle: EngineHandle, status: EngineStatus }
+  }): Promise<{ ok: true, handle: EngineHandle, status: EngineStatus, source?: SourceFacts, tracks? }
             | { ok: false, reason: UnplayableReason, retryable: boolean }>
 
   status(handle: EngineHandle): EngineStatus
   // { phase: 'metadata'|'probing'|'ready'|'preparing'|'prepared'|'failed',
-  //   peers?, downloadSpeed?, preparedPct?, info?: { height, width, hdr, codec, durationSec } }
+  //   peers?, downloadSpeed?, preparedPct? }
 
   release(handle: EngineHandle): Promise<void>   // DELETE /hlsv2/{id} (#24); no-op on an engine without it (okf:architecture/engine-retention)
 
@@ -52,7 +52,8 @@ live handle instead of failing, and `fetchMedia` serves its proxied playlists an
 share one run. `status` serves the last known status from memory and refreshes
 torrent stats (peers, speed) in the background at most every 5 s; after a core
 restart it knows nothing and reports `ready`. The phases produced are
-`metadata`, `probing`, `ready` and `failed`. `info.hdr` stays empty in practice,
-because the engine's probe doesn't report HDR ([[architecture/engine-endpoints-core-uses]]).
+`metadata`, `probing`, `ready` and `failed`. What the probe said comes back once,
+as `source`, and becomes the session's `media` ([[architecture/playback-session]]).
+Its `hdr` stays empty on Rivulet Engine, whose probe doesn't report HDR ([[architecture/engine-endpoints-core-uses]]).
 
 Related: [[concept/engine-descriptor]], [[architecture/engine-security-posture]], [[architecture/engine-endpoints-core-uses]], [[architecture/playback-session]], [[architecture/media-gateway]].
