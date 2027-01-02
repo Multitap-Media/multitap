@@ -289,6 +289,7 @@ describe('server-go client against the fake engine', () => {
           default: true,
           profile: 'Main 10',
           hdr: 'hdr10',
+          fps: 24,
         },
         { index: 1, track: 'audio', codec: 'eac3', lang: 'eng', default: true, channels: 2 },
       ],

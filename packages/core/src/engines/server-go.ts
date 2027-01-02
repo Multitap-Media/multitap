@@ -81,6 +81,8 @@ const ProbeSchema = z.looseObject({
         hdr: z.string().optional().catch(undefined),
         profile: z.string().optional().catch(undefined),
         bitDepth: z.number().optional().catch(undefined),
+        fps: z.number().optional().catch(undefined),
+        bitrate: z.number().optional().catch(undefined),
       }),
     )
     .nullish()
@@ -332,6 +334,8 @@ export function createServerGoClient(options: ServerGoClientOptions): ServerGoCl
           if (s.hdr !== undefined && s.hdr !== '') out.hdr = s.hdr;
           if (s.profile !== undefined && s.profile !== '') out.profile = s.profile;
           if (s.bitDepth !== undefined && s.bitDepth > 0) out.bitDepth = s.bitDepth;
+          if (s.fps !== undefined && s.fps > 0) out.fps = s.fps;
+          if (s.bitrate !== undefined && s.bitrate > 0) out.bitrate = Math.round(s.bitrate);
           return out;
         }),
       };

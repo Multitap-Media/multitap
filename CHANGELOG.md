@@ -27,6 +27,27 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+### Breaking changes
+
+- **`progress.info` is gone; a session has `media` instead**
+  (`PlaybackSession.media`, next to `tracks`). `progress` changes while a
+  session runs and is kept in memory only, so a ready session lost its `info`
+  when Multitap restarted. `media` is stored with the session, from the moment
+  its source is chosen. Where the fields went: `durationSec` to
+  `media.durationSec`; `height`, `width`, `codec` and `hdr` to `media.video`.
+  `EngineMediaInfo` is replaced by `SessionMedia` and `MediaVideo` in
+  `@multitap/api`. Migration `0016_session_media`; a session that was ready
+  before it has no `media`.
+
+### Added
+
+- **More about the playing source, in `media`:** `container`, `bitrate`, and for
+  the video `profile`, `frameRate`, `bitDepth`, `dvProfile` and `bitrate`.
+  `video.hdr` can also be `none`, for a source that says it is SDR. It describes
+  the source, not what a transcode makes of it. What an engine doesn't know is
+  absent: a frame rate that could be 23.976 or 24, for one.
+- **Audio tracks have `profile` and `bitrate`** where the engine reports them.
+
 ## 0.2.7 (2027-01-01)
 
 ### Added

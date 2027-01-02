@@ -204,6 +204,7 @@ describe('SqliteSessionRepository', () => {
         sid: 'sid1',
         quality: null,
         tracks: { audio: [{ index: 0, lang: 'eng', default: true }], subtitles: [] },
+        media: { container: 'mkv', video: { codec: 'hevc' } },
         audioTrack: null,
         bingeGroup: 'fake|1080p',
       },
@@ -212,6 +213,7 @@ describe('SqliteSessionRepository', () => {
     const read = await r.repo.get('ps_x');
     expect(read).toMatchObject({
       tracks: { audio: [{ index: 0, lang: 'eng', default: true }], subtitles: [] },
+      media: { container: 'mkv', video: { codec: 'hevc' } },
       audioTrack: null,
       bingeGroup: 'fake|1080p',
     });

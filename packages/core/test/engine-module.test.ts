@@ -290,9 +290,11 @@ describe('resolution matrix', () => {
     expect(result).toMatchObject({
       ok: true,
       handle: { engineId: 'home', sid: 'E000000000000000000001' },
-      status: {
-        phase: 'ready',
-        info: { height: 1080, width: 1920, codec: 'h264', durationSec: 120 },
+      status: { phase: 'ready' },
+      source: {
+        formatName: 'matroska,webm',
+        durationSec: 120,
+        video: { codec: 'h264', width: 1920, height: 1080, frameRate: 24 },
       },
     });
     expect(fake.masterRequests[0]?.mediaURL).toBe(MOVIE);
@@ -467,7 +469,7 @@ describe('probe rules', () => {
     fake.setProbe(MOVIE, 'hdr-4k');
     expect(await prepare({ url: MOVIE })).toMatchObject({
       ok: true,
-      status: { info: { height: 2160, hdr: 'hdr10', codec: 'hevc' } },
+      source: { video: { height: 2160, hdr: 'hdr10', codec: 'hevc' } },
     });
   });
 });
@@ -603,7 +605,8 @@ describe("mode 'full' (okf:architecture/engine-prepare-ahead)", () => {
     expect(await prepare({ url: MOVIE })).toMatchObject({ ok: false, reason: 'needs-prepare' });
     expect(await prepare({ url: MOVIE }, { mode: 'full' })).toMatchObject({
       ok: true,
-      status: { phase: 'ready', info: { height: 2160 } },
+      status: { phase: 'ready' },
+      source: { video: { height: 2160 } },
     });
     const small = await setup({
       fake: { supportsPrepare: true },

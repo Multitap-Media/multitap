@@ -21,13 +21,11 @@
  */
 import type {
   EngineDescriptor,
-  EngineMediaInfo,
   EngineStatus,
   MediaTrack,
   SessionQuality,
   SessionTracks,
 } from '@multitap/api';
-import { HDR_FORMATS } from '@multitap/api';
 import {
   defaultPrivateHostGuard,
   parseAddress,
@@ -46,6 +44,7 @@ import type {
   SourceFacts,
   UnplayableEngineReason,
 } from './module.ts';
+import { reportedFrameRate } from './frame-rate.ts';
 import {
   LIVE_MANIFEST_PATH,
   LIVE_PLAYLIST_MAX_BYTES,
@@ -298,21 +297,6 @@ function videoOf(probe: ProbeResult) {
   return videos.find((s) => s.default === true) ?? videos[0];
 }
 
-function mediaInfo(probe: ProbeResult): EngineMediaInfo {
-  const info: EngineMediaInfo = { durationSec: probe.durationSec };
-  const video = videoOf(probe);
-  if (video !== undefined) {
-    if (video.height !== undefined) info.height = video.height;
-    if (video.width !== undefined) info.width = video.width;
-    if (video.codec !== '') info.codec = video.codec;
-    const hdr = video.hdr?.toLowerCase();
-    if (hdr !== undefined && (HDR_FORMATS as readonly string[]).includes(hdr)) {
-      info.hdr = hdr as EngineMediaInfo['hdr'];
-    }
-  }
-  return info;
-}
-
 /**
  * Subtitle codecs server-go turns into WebVTT renditions (its `probeMedia`
  * keeps these and drops image subtitles), so a track's index here is its
@@ -343,7 +327,11 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
     const out: MediaTrack = { index, default: s.default === true };
     if (s.lang !== undefined && s.lang !== '') out.lang = s.lang;
     if (s.codec !== '') out.codec = s.codec;
-    if (s.track === 'audio' && s.channels !== undefined) out.channels = s.channels;
+    if (s.track === 'audio') {
+      if (s.channels !== undefined) out.channels = s.channels;
+      if (s.profile !== undefined) out.profile = s.profile;
+      if (s.bitrate !== undefined) out.bitrate = s.bitrate;
+    }
     return out;
   };
   return {
@@ -358,10 +346,15 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
 export function sourceFacts(probe: ProbeResult, videoSize?: number): SourceFacts {
   const facts: SourceFacts = { tracks: tracksOf(probe) };
   if (probe.formatName !== undefined) facts.formatName = probe.formatName;
+  if (probe.durationSec > 0) facts.durationSec = probe.durationSec;
   const video = videoOf(probe);
   if (video !== undefined) {
     facts.video = { codec: video.codec };
+    if (video.width !== undefined) facts.video.width = video.width;
     if (video.height !== undefined) facts.video.height = video.height;
+    const frameRate = reportedFrameRate(video.fps);
+    if (frameRate !== undefined) facts.video.frameRate = frameRate;
+    if (video.bitrate !== undefined) facts.video.bitrate = video.bitrate;
     if (video.profile !== undefined) facts.video.profile = video.profile;
     if (video.bitDepth !== undefined) facts.video.bitDepth = video.bitDepth;
     if (video.hdr !== undefined) facts.video.hdr = video.hdr.toLowerCase();
@@ -821,8 +814,7 @@ export class ServerGoEngineModule implements EngineModule {
           .where('sid', '=', sid)
           .execute();
       }
-      const liveStatus: EngineStatus =
-        probed === undefined ? { phase: 'ready' } : { phase: 'ready', info: mediaInfo(probed) };
+      const liveStatus: EngineStatus = { phase: 'ready' };
       this.#sessions.get(handleKey(request.engineId, sid))?.warm.abort();
       this.#sessions.set(handleKey(request.engineId, sid), {
         engineId: request.engineId,
@@ -842,6 +834,7 @@ export class ServerGoEngineModule implements EngineModule {
         ok: true,
         handle: { engineId: request.engineId, sid },
         status: liveStatus,
+        ...(probed === undefined ? {} : { source: sourceFacts(probed) }),
         live: true,
       };
     };
@@ -882,14 +875,15 @@ export class ServerGoEngineModule implements EngineModule {
     // Typed as always there, but a stream that skipped the addon schema may lack it.
     const hints = request.stream.behaviorHints as
       PrepareRequest['stream']['behaviorHints'] | undefined;
-    request.onSource?.(sourceFacts(probe, hints?.videoSize));
-    const info = mediaInfo(probe);
+    const source = sourceFacts(probe, hints?.videoSize);
+    request.onSource?.(source);
+    const height = source.video?.height;
     if (full) {
-      if (info.height !== undefined && info.height > engine.capabilities.preparedMaxHeight) {
-        log.info({ height: info.height }, "source is taller than the engine's preparedMaxHeight");
+      if (height !== undefined && height > engine.capabilities.preparedMaxHeight) {
+        log.info({ height }, "source is taller than the engine's preparedMaxHeight");
         return failed(fail('unsupported', false));
       }
-    } else if (info.height !== undefined && info.height > engine.capabilities.liveMaxHeight) {
+    } else if (height !== undefined && height > engine.capabilities.liveMaxHeight) {
       return failed(fail('needs-prepare', false));
     }
 
@@ -963,7 +957,7 @@ export class ServerGoEngineModule implements EngineModule {
         .execute();
     }
 
-    const status: EngineStatus = { phase: 'ready', info };
+    const status: EngineStatus = { phase: 'ready' };
     const previous = this.#sessions.get(handleKey(request.engineId, sid));
     previous?.warm.abort();
     const state: SessionState = {
@@ -991,7 +985,7 @@ export class ServerGoEngineModule implements EngineModule {
       applied === undefined
         ? { engineId: request.engineId, sid }
         : { engineId: request.engineId, sid, quality: applied };
-    return { ok: true, handle, status, tracks: tracksOf(probe) };
+    return { ok: true, handle, status, source, tracks: source.tracks };
   }
 
   async #resolveTorrent(

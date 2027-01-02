@@ -84,6 +84,8 @@ export interface InitVideo {
   bitDepth?: number;
   /** `dv`, `hdr10` or `hlg`; `none` when the colours say it is none of them; absent when nothing says. */
   hdr?: string;
+  /** Dolby Vision profile. */
+  dvProfile?: number;
 }
 
 /** What the init segment's first video track holds; undefined without one Multitap knows. */
@@ -118,8 +120,11 @@ export function videoOfInit(bytes: Uint8Array): InitVideo | undefined {
     }
   }
   // Dolby Vision wins over the HDR10 layer it may have.
-  if (boxes.some(({ type }) => type === 'dvcC' || type === 'dvvC' || type === 'dvwC')) {
+  const dolby = boxes.find(({ type }) => type === 'dvcC' || type === 'dvvC' || type === 'dvwC');
+  if (dolby !== undefined) {
     out.hdr = 'dv';
+    // Two bytes of version, then seven bits of profile.
+    if (dolby.end - dolby.body >= 3) out.dvProfile = buf.readUInt8(dolby.body + 2) >> 1;
   }
   return out;
 }

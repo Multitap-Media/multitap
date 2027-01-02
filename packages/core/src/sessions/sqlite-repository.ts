@@ -8,6 +8,7 @@
 import type {
   SessionItem,
   SessionQuality,
+  SessionMedia,
   SessionSource,
   SessionTracks,
   SourceCandidate,
@@ -62,6 +63,7 @@ function fromRow(row: PublicRow): PlaybackSessionRecord {
     lastAccess: row.last_access,
     releasedAt: row.released_at,
     tracks: parse(row.tracks_json) as SessionTracks | null,
+    media: parse(row.media_json) as SessionMedia | null,
     audioTrack: row.audio_track,
     bingeGroup: row.binge_group,
     profileId: row.profile_id,
@@ -126,6 +128,7 @@ export class SqliteSessionRepository implements SessionRepository {
         last_access: now,
         released_at: null,
         tracks_json: null,
+        media_json: null,
         audio_track: null,
         binge_group: null,
         profile_id: session.profileId ?? null,
@@ -173,6 +176,7 @@ export class SqliteSessionRepository implements SessionRepository {
         sid: chosen.sid,
         quality_json: json(chosen.quality),
         tracks_json: json(chosen.tracks),
+        media_json: json(chosen.media),
         audio_track: chosen.audioTrack,
         binge_group: chosen.bingeGroup,
         // A live source isn't transcoded: the engine only proxies it (okf:concept/delivery-modes).

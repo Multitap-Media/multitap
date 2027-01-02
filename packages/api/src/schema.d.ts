@@ -1377,16 +1377,6 @@ export interface components {
             downloadSpeed?: number;
             /** @description Mode `full` only: the share of the session's segments the engine has cached. */
             preparedPct?: number;
-            /** @description The engine's probe of the source. */
-            info?: {
-                height?: number;
-                width?: number;
-                /** @enum {string} */
-                hdr?: "hdr10" | "hdr10+" | "dv" | "hlg";
-                /** @example hevc */
-                codec?: string;
-                durationSec?: number;
-            };
         };
         Health: {
             /** @enum {string} */
@@ -1671,8 +1661,53 @@ export interface components {
             codec?: string;
             /** @description Audio only. */
             channels?: number;
+            /**
+             * @description Audio only: ffmpeg's name of the codec's profile, where the engine says it.
+             * @example DTS-HD MA
+             */
+            profile?: string;
+            /** @description Audio only: bits per second, where the file says so. */
+            bitrate?: number;
             /** @description The file marks this track as default. */
             default: boolean;
+        };
+        MediaVideo: {
+            /**
+             * @description ffmpeg's name.
+             * @example hevc
+             */
+            codec?: string;
+            /**
+             * @description ffmpeg's name.
+             * @example Main 10
+             */
+            profile?: string;
+            /** @example 3840 */
+            width?: number;
+            /** @example 1600 */
+            height?: number;
+            /**
+             * @description Frames per second, to three decimals. Absent when the engine doesn't say, or not well enough to tell 23.976 from 24. Of an interlaced or variable-rate source it is the engine's best guess.
+             * @example 23.976
+             */
+            frameRate?: number;
+            /**
+             * @description Bits per colour sample. What the profile allows, where the engine doesn't say: a `Main 10` source counts as 10.
+             * @example 10
+             */
+            bitDepth?: number;
+            /**
+             * @description `none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have.
+             * @enum {string}
+             */
+            hdr?: "none" | "hdr10" | "hdr10+" | "dv" | "hlg";
+            /**
+             * @description Dolby Vision profile, where the engine shows it.
+             * @example 8
+             */
+            dvProfile?: number;
+            /** @description Bits per second of the video track, where the file says so. */
+            bitrate?: number;
         };
         MetaBehaviorHints: {
             isLive: boolean;
@@ -1995,6 +2030,19 @@ export interface components {
              * @example torrentio|1080p|WEB-DL
              */
             bingeGroup?: string;
+            /** @description The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles. */
+            media?: {
+                /**
+                 * @description Absent for any other container.
+                 * @enum {string}
+                 */
+                container?: "mp4" | "webm" | "mkv" | "mpegts" | "avi";
+                /** @description Absent for a live source. */
+                durationSec?: number;
+                /** @description Average of the whole file, bits per second. */
+                bitrate?: number;
+                video?: components["schemas"]["MediaVideo"];
+            };
             /** @description The audio and subtitle tracks of the playing source, once `ready`. */
             tracks?: {
                 /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track. */

@@ -996,37 +996,6 @@
             "minimum": 0,
             "maximum": 100,
             "description": "Mode `full` only: the share of the session's segments the engine has cached."
-          },
-          "info": {
-            "type": "object",
-            "properties": {
-              "height": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "width": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "hdr": {
-                "type": "string",
-                "enum": [
-                  "hdr10",
-                  "hdr10+",
-                  "dv",
-                  "hlg"
-                ]
-              },
-              "codec": {
-                "type": "string",
-                "example": "hevc"
-              },
-              "durationSec": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "description": "The engine's probe of the source."
           }
         },
         "required": [
@@ -1749,6 +1718,16 @@
             "exclusiveMinimum": 0,
             "description": "Audio only."
           },
+          "profile": {
+            "type": "string",
+            "description": "Audio only: ffmpeg's name of the codec's profile, where the engine says it.",
+            "example": "DTS-HD MA"
+          },
+          "bitrate": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Audio only: bits per second, where the file says so."
+          },
           "default": {
             "type": "boolean",
             "description": "The file marks this track as default."
@@ -1758,6 +1737,65 @@
           "index",
           "default"
         ]
+      },
+      "MediaVideo": {
+        "type": "object",
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "ffmpeg's name.",
+            "example": "hevc"
+          },
+          "profile": {
+            "type": "string",
+            "description": "ffmpeg's name.",
+            "example": "Main 10"
+          },
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "example": 3840
+          },
+          "height": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "example": 1600
+          },
+          "frameRate": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Frames per second, to three decimals. Absent when the engine doesn't say, or not well enough to tell 23.976 from 24. Of an interlaced or variable-rate source it is the engine's best guess.",
+            "example": 23.976
+          },
+          "bitDepth": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Bits per colour sample. What the profile allows, where the engine doesn't say: a `Main 10` source counts as 10.",
+            "example": 10
+          },
+          "hdr": {
+            "type": "string",
+            "enum": [
+              "none",
+              "hdr10",
+              "hdr10+",
+              "dv",
+              "hlg"
+            ],
+            "description": "`none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have."
+          },
+          "dvProfile": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Dolby Vision profile, where the engine shows it.",
+            "example": 8
+          },
+          "bitrate": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Bits per second of the video track, where the file says so."
+          }
+        }
       },
       "MetaBehaviorHints": {
         "type": "object",
@@ -2525,6 +2563,36 @@
             "type": "string",
             "description": "The playing source's `bingeGroup`, once `ready`. Pass it as `source.preferBingeGroup` when creating the next episode's session to keep the release.",
             "example": "torrentio|1080p|WEB-DL"
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "container": {
+                "type": "string",
+                "enum": [
+                  "mp4",
+                  "webm",
+                  "mkv",
+                  "mpegts",
+                  "avi"
+                ],
+                "description": "Absent for any other container."
+              },
+              "durationSec": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Absent for a live source."
+              },
+              "bitrate": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "description": "Average of the whole file, bits per second."
+              },
+              "video": {
+                "$ref": "#/components/schemas/MediaVideo"
+              }
+            },
+            "description": "The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles."
           },
           "tracks": {
             "type": "object",

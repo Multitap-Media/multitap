@@ -25,19 +25,27 @@ export interface EngineHandle {
 export interface SourceFacts {
   /** ffmpeg's format name (`matroska,webm`). */
   formatName?: string;
+  /** Seconds; absent for a live source. */
+  durationSec?: number;
   /** The video stream that plays; absent without one. */
   video?: {
     /** ffmpeg's codec name. */
     codec: string;
+    width?: number;
     height?: number;
+    /** Frames per second; absent when it isn't known well (engines/frame-rate.ts). */
+    frameRate?: number;
     profile?: string;
     bitDepth?: number;
     /** Lower case; `none` for SDR, and absent when the engine doesn't say. */
     hdr?: string;
+    dvProfile?: number;
+    /** Bits per second of the track. */
+    bitrate?: number;
   };
   /** Every audio track, and the text subtitles only. */
   tracks: SessionTracks;
-  /** Average of the whole file, bits per second, from the size the addon gave. */
+  /** Average of the whole file, bits per second. */
   bitrate?: number;
 }
 
@@ -139,6 +147,8 @@ export type PrepareResult =
       ok: true;
       handle: EngineHandle;
       status: EngineStatus;
+      /** What the probe said; absent for a live source it couldn't read. */
+      source?: SourceFacts;
       /** The audio and subtitle tracks the session's master offers, in rendition order (from the probe). */
       tracks?: SessionTracks;
       /** A live source, proxied and not transcoded: no quality, no tracks, no engine HLS session. */

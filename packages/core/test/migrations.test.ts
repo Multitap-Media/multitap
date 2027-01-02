@@ -244,3 +244,22 @@ describe('0015_remux_sessions', () => {
     expect(rows[0]).not.toHaveProperty('remux_json');
   });
 });
+
+describe('0016_session_media', () => {
+  it('can be undone and done again', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    const columns = async () =>
+      (
+        await sql<{
+          name: string;
+        }>`SELECT name FROM pragma_table_info('playback_sessions')`.execute(db)
+      ).rows.map(({ name }) => name);
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    expect(await columns()).toContain('media_json');
+    expect((await migrator.migrateTo('0015_remux_sessions')).error).toBeUndefined();
+    expect(await columns()).not.toContain('media_json');
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    expect(await columns()).toContain('media_json');
+  });
+});

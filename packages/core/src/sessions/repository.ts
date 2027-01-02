@@ -16,6 +16,7 @@ import type {
   SessionItem,
   SessionMode,
   SessionQuality,
+  SessionMedia,
   SessionSource,
   SessionTracks,
   SourceCandidate,
@@ -51,6 +52,8 @@ export interface PlaybackSessionRecord {
   releasedAt: number | null;
   /** The playing source's tracks, from the engine's probe; set with the chosen source. */
   tracks: SessionTracks | null;
+  /** The playing source as the engine's probe found it; set with the chosen source. */
+  media: SessionMedia | null;
   /** Index into `tracks.audio` to start with; set with the chosen source. */
   audioTrack: number | null;
   /** The playing source's `bingeGroup`; set with the chosen source. */
@@ -103,6 +106,7 @@ export interface ChosenSource {
   sid: string;
   quality: SessionQuality | null;
   tracks: SessionTracks | null;
+  media: SessionMedia | null;
   audioTrack: number | null;
   bingeGroup: string | null;
   /** A live source: the session's delivery becomes `direct`. */

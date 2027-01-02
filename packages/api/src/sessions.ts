@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { text } from './text.ts';
 import { AddonStatusSchema } from './browse.ts';
 import { DELIVERIES, ENGINE_ID_PATTERN } from './engines.ts';
-import { PlayerCapabilitiesSchema } from './player.ts';
+import { PLAYER_CONTAINERS, PlayerCapabilitiesSchema } from './player.ts';
 import {
   HDR_FORMATS,
   HIGH_RES_POLICIES,
@@ -125,17 +125,6 @@ export const SessionQualitySchema = z
   .meta({ id: 'SessionQuality' });
 export type SessionQuality = z.infer<typeof SessionQualitySchema>;
 
-export const EngineMediaInfoSchema = z
-  .object({
-    height: z.number().int().nonnegative().optional(),
-    width: z.number().int().nonnegative().optional(),
-    hdr: z.enum(HDR_FORMATS).optional(),
-    codec: z.string().optional().meta({ example: 'hevc' }),
-    durationSec: z.number().nonnegative().optional(),
-  })
-  .meta({ id: 'EngineMediaInfo' });
-export type EngineMediaInfo = z.infer<typeof EngineMediaInfoSchema>;
-
 /** The engine module's `status(handle)` (okf:architecture/engine-module), as a session's `progress`. */
 export const EngineStatusSchema = z
   .object({
@@ -149,12 +138,63 @@ export const EngineStatusSchema = z
     preparedPct: z.number().min(0).max(100).optional().meta({
       description: "Mode `full` only: the share of the session's segments the engine has cached.",
     }),
-    info: EngineMediaInfoSchema.optional().meta({
-      description: "The engine's probe of the source.",
-    }),
   })
   .meta({ id: 'EngineStatus' });
 export type EngineStatus = z.infer<typeof EngineStatusSchema>;
+
+/** `none`: the source says it is SDR. */
+export const MEDIA_HDR = ['none', ...HDR_FORMATS] as const;
+export type MediaHdr = (typeof MEDIA_HDR)[number];
+
+export const MediaVideoSchema = z
+  .object({
+    codec: z.string().optional().meta({ description: "ffmpeg's name.", example: 'hevc' }),
+    profile: z.string().optional().meta({ description: "ffmpeg's name.", example: 'Main 10' }),
+    width: z.number().int().positive().optional().meta({ example: 3840 }),
+    height: z.number().int().positive().optional().meta({ example: 1600 }),
+    frameRate: z.number().positive().optional().meta({
+      description:
+        "Frames per second, to three decimals. Absent when the engine doesn't say, or not well enough to tell 23.976 from 24. Of an interlaced or variable-rate source it is the engine's best guess.",
+      example: 23.976,
+    }),
+    bitDepth: z.number().int().positive().optional().meta({
+      description:
+        "Bits per colour sample. What the profile allows, where the engine doesn't say: a `Main 10` source counts as 10.",
+      example: 10,
+    }),
+    hdr: z.enum(MEDIA_HDR).optional().meta({
+      description:
+        '`none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have.',
+    }),
+    dvProfile: z.number().int().nonnegative().optional().meta({
+      description: 'Dolby Vision profile, where the engine shows it.',
+      example: 8,
+    }),
+    bitrate: z.number().int().positive().optional().meta({
+      description: 'Bits per second of the video track, where the file says so.',
+    }),
+  })
+  .meta({ id: 'MediaVideo' });
+export type MediaVideo = z.infer<typeof MediaVideoSchema>;
+
+/** The playing source as a file: what the engine's probe says of it. Never a URL or a name. */
+export const SessionMediaSchema = z
+  .object({
+    container: z.enum(PLAYER_CONTAINERS).optional().meta({
+      description: 'Absent for any other container.',
+    }),
+    durationSec: z
+      .number()
+      .positive()
+      .optional()
+      .meta({ description: 'Absent for a live source.' }),
+    bitrate: z.number().int().positive().optional().meta({
+      description: 'Average of the whole file, bits per second.',
+    }),
+    video: MediaVideoSchema.optional(),
+  })
+  .meta({ id: 'SessionMedia' });
+export type SessionMedia = z.infer<typeof SessionMediaSchema>;
 
 export const MediaTrackSchema = z
   .object({
@@ -168,6 +208,13 @@ export const MediaTrackSchema = z
     }),
     codec: z.string().optional().meta({ description: 'Source codec.', example: 'eac3' }),
     channels: z.number().int().positive().optional().meta({ description: 'Audio only.' }),
+    profile: z.string().optional().meta({
+      description: "Audio only: ffmpeg's name of the codec's profile, where the engine says it.",
+      example: 'DTS-HD MA',
+    }),
+    bitrate: z.number().int().positive().optional().meta({
+      description: 'Audio only: bits per second, where the file says so.',
+    }),
     default: z.boolean().meta({ description: 'The file marks this track as default.' }),
   })
   .meta({ id: 'MediaTrack' });
@@ -212,6 +259,10 @@ export const PlaybackSessionSchema = z
       description:
         "The playing source's `bingeGroup`, once `ready`. Pass it as `source.preferBingeGroup` when creating the next episode's session to keep the release.",
       example: 'torrentio|1080p|WEB-DL',
+    }),
+    media: SessionMediaSchema.optional().meta({
+      description:
+        "The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles.",
     }),
     tracks: SessionTracksSchema.optional().meta({
       description: 'The audio and subtitle tracks of the playing source, once `ready`.',

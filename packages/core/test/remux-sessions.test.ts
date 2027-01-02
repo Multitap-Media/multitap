@@ -123,7 +123,12 @@ describe('a remux session', () => {
         ],
         subtitles: [{ index: 0, codec: 'subrip', lang: 'ita' }],
       },
-      progress: { phase: 'ready', info: { height: 1080, codec: 'h264', durationSec: 100 } },
+      media: {
+        container: 'mkv',
+        durationSec: 100,
+        video: { codec: 'h264', width: 1920, height: 1080, frameRate: 25 },
+      },
+      progress: { phase: 'ready' },
     });
     expect(session.quality).toBeUndefined();
     expect(r.fake.requests).toEqual([]);
@@ -255,7 +260,9 @@ describe('what is never transcoded instead', () => {
     const session = await create(film(), { player: IPHONE });
     expect(session).toMatchObject({
       status: 'ready',
-      progress: { info: { codec: 'hevc', hdr: 'hdr10', height: 2160 } },
+      media: {
+        video: { codec: 'hevc', profile: 'Main 10', bitDepth: 10, hdr: 'hdr10', height: 2160 },
+      },
     });
     const init = Buffer.from(
       await (await (await viewer(session.id))('video0/init.mp4')).arrayBuffer(),
