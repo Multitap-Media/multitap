@@ -64,6 +64,7 @@ export const PLAYBACK_SESSION_PUBLIC_COLUMNS = [
   'released_at',
   'tracks_json',
   'media_json',
+  'file_name',
   'audio_track',
   'binge_group',
   'profile_id',
@@ -206,6 +207,8 @@ export interface PlaybackSessionsTable {
   tracks_json: string | null;
   /** The playing source's probe (`SessionMedia` as JSON; migration 0016), once ready. No URL or name. */
   media_json: string | null;
+  /** The playing source's file name, from its addon (migration 0017). Never a URL or a path. */
+  file_name: string | null;
   /** Index into the tracks' `audio` to start with (the request's audio language), once ready. */
   audio_track: number | null;
   /** The playing source's `behaviorHints.bingeGroup`, once ready. */

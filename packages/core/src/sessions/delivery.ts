@@ -9,8 +9,7 @@
  * and so is the range request that proves a direct source can be seeked.
  */
 import {
-  HDR_FORMATS,
-  type HdrFormat,
+  PICTURE_HDR,
   type ParsedSource,
   type Delivery,
   type PlayerAudioCodec,
@@ -35,6 +34,7 @@ export type DeliveryBlocker =
   | 'video-profile'
   | 'height'
   | 'bit-depth'
+  | 'frame-rate'
   | 'hdr'
   /** More than 8 bits, and the engine's probe doesn't say whether it is HDR. */
   | 'hdr-unknown'
@@ -153,10 +153,17 @@ export function bitDepthOf(source: SourceFacts): number | undefined {
   return undefined;
 }
 
+/** The profiles films have: 5 has no picture for others, 7 is a disc's, 8 is the usual one. */
+const FILM_DOLBY_VISION = [5, 7, 8];
+
+/** Whether the entry shows this Dolby Vision profile; an unknown one may be any. */
+const showsDolbyVision = ({ dolbyVision = [] }: PlayerVideo, profile: number | undefined) =>
+  (profile === undefined ? FILM_DOLBY_VISION : [profile]).every((one) => dolbyVision.includes(one));
+
 /** What one `video` entry of the player rules out. */
 function entryBlockers(entry: PlayerVideo, source: SourceFacts): DeliveryBlocker[] {
   const out: DeliveryBlocker[] = [];
-  const { profile, height, hdr } = source.video ?? {};
+  const { profile, height, frameRate, hdr, dolbyVision } = source.video ?? {};
   if (
     entry.profiles !== undefined &&
     (profile === undefined || !entry.profiles.map(profileKey).includes(profileKey(profile)))
@@ -170,11 +177,22 @@ function entryBlockers(entry: PlayerVideo, source: SourceFacts): DeliveryBlocker
   if (entry.maxBitDepth !== undefined && (depth === undefined || depth > entry.maxBitDepth)) {
     out.push('bit-depth');
   }
-  const shown: readonly HdrFormat[] = entry.hdr ?? [];
+  // An unknown one is let through: few films are faster than 30, and an engine
+  // often can't tell 23.976 from 24.
+  if (frameRate !== undefined && frameRate > (entry.maxFrameRate ?? frameRate)) {
+    out.push('frame-rate');
+  }
+  if (dolbyVision !== undefined && showsDolbyVision(entry, dolbyVision.profile)) return out;
+  const shown: readonly string[] = entry.hdr ?? [];
   if (hdr === 'none') return out;
   if (hdr !== undefined) {
-    if (!(shown as readonly string[]).includes(hdr)) out.push('hdr');
-  } else if (depth !== 8 && !HDR_FORMATS.every((format) => shown.includes(format))) {
+    if (!shown.includes(hdr)) out.push('hdr');
+  } else if (dolbyVision !== undefined) {
+    out.push('hdr');
+  } else if (
+    depth !== 8 &&
+    !(PICTURE_HDR.every((format) => shown.includes(format)) && showsDolbyVision(entry, undefined))
+  ) {
     out.push('hdr-unknown');
   }
   return out;
@@ -270,6 +288,8 @@ const BROWSER: PlayerCapabilities = {
   ],
 };
 
+const EVERY_HDR = { hdr: [...PICTURE_HDR], dolbyVision: FILM_DOLBY_VISION };
+
 /** What plays nearly everywhere: whom a request for `remux` without `player` is made for. */
 export const PLAIN_PLAYER: PlayerCapabilities = {
   containers: [],
@@ -296,7 +316,7 @@ export function remuxRuledOut(
     (entry) =>
       (height === undefined || entry.maxHeight === undefined || height <= entry.maxHeight) &&
       // Which format exactly is for the probe: Dolby Vision often has an HDR10 layer.
-      (hdr === undefined || (entry.hdr ?? []).length > 0),
+      (hdr === undefined || (entry.hdr ?? []).length > 0 || (entry.dolbyVision ?? []).length > 0),
   );
   return !fits || (height !== undefined && height > (quality?.maxHeight ?? height));
 }
@@ -325,11 +345,11 @@ export const TYPICAL_PLAYERS = {
     ...BROWSER,
     // Every HDR format, though few browsers show Dolby Vision: Rivulet Engine's
     // probe doesn't report HDR, so all 10-bit HEVC would count as a transcode.
-    video: [...BROWSER.video, { codec: 'hevc', maxBitDepth: 10, hdr: [...HDR_FORMATS] }],
+    video: [...BROWSER.video, { codec: 'hevc', maxBitDepth: 10, ...EVERY_HDR }],
   },
   iphone: {
     containers: ['mp4'],
-    video: [H264, { codec: 'hevc', maxBitDepth: 10, hdr: [...HDR_FORMATS] }],
+    video: [H264, { codec: 'hevc', maxBitDepth: 10, ...EVERY_HDR }],
     audio: [
       { codec: 'aac' },
       { codec: 'mp3' },
@@ -341,7 +361,7 @@ export const TYPICAL_PLAYERS = {
   },
   native: {
     containers: ['mp4', 'webm', 'mkv', 'mpegts', 'avi'],
-    video: Object.values(VIDEO_CODEC_NAMES).map((codec) => ({ codec, hdr: [...HDR_FORMATS] })),
+    video: Object.values(VIDEO_CODEC_NAMES).map((codec) => ({ codec, ...EVERY_HDR })),
     audio: [...Object.values(AUDIO_CODEC_NAMES), 'pcm' as const].map((codec) => ({ codec })),
     trackSelection: true,
   },

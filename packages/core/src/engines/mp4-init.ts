@@ -77,15 +77,25 @@ const H264_PROFILES: Readonly<Record<number, string>> = {
 };
 const HEVC_PROFILES: Readonly<Record<number, string>> = { 1: 'Main', 2: 'Main 10', 4: 'Rext' };
 
+/** `dv_bl_signal_compatibility_id`: what a Dolby Vision picture is without it. 0: nothing that looks right. */
+const DOLBY_BASES: Readonly<Record<number, string>> = {
+  1: 'hdr10',
+  2: 'none',
+  4: 'hlg',
+  6: 'hdr10',
+};
+
 export interface InitVideo {
   /** ffmpeg's codec name. */
   codec: string;
   profile?: string;
   bitDepth?: number;
-  /** `dv`, `hdr10` or `hlg`; `none` when the colours say it is none of them; absent when nothing says. */
+  /**
+   * `hdr10` or `hlg`; `none` when the colours say it is neither; absent when
+   * nothing says, and for a Dolby Vision picture that looks wrong without it.
+   */
   hdr?: string;
-  /** Dolby Vision profile. */
-  dvProfile?: number;
+  dolbyVision?: { profile?: number };
 }
 
 /** What the init segment's first video track holds; undefined without one Multitap knows. */
@@ -119,12 +129,17 @@ export function videoOfInit(bytes: Uint8Array): InitVideo | undefined {
       if (transfer !== 2) out.hdr ??= transfer === 16 ? 'hdr10' : transfer === 18 ? 'hlg' : 'none';
     }
   }
-  // Dolby Vision wins over the HDR10 layer it may have.
   const dolby = boxes.find(({ type }) => type === 'dvcC' || type === 'dvvC' || type === 'dvwC');
   if (dolby !== undefined) {
-    out.hdr = 'dv';
+    const length = dolby.end - dolby.body;
     // Two bytes of version, then seven bits of profile.
-    if (dolby.end - dolby.body >= 3) out.dvProfile = buf.readUInt8(dolby.body + 2) >> 1;
+    out.dolbyVision = length >= 3 ? { profile: buf.readUInt8(dolby.body + 2) >> 1 } : {};
+    // What the picture is to others: half a byte, after the level and three flags.
+    const base = length >= 5 ? DOLBY_BASES[buf.readUInt8(dolby.body + 4) >> 4] : undefined;
+    // A player without Dolby Vision refuses the entry's name, whatever is in it.
+    const named = entry.type === 'dvh1' || entry.type === 'dvhe';
+    delete out.hdr;
+    if (base !== undefined && !named) out.hdr = base;
   }
   return out;
 }

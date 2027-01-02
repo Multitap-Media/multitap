@@ -170,6 +170,22 @@ export function bingeGroupOf(stream: Stream): string | undefined {
   return group;
 }
 
+/** Longest file name kept; a longer one is dropped. */
+const MAX_FILE_NAME_LENGTH = 500;
+
+/**
+ * The stream's `behaviorHints.filename`, without the folders some addons put
+ * before it. A URL is dropped: it may hold a key (okf:architecture/secrets-policy).
+ */
+export function fileNameOf(stream: Stream): string | undefined {
+  // Read defensively, as above.
+  const hints = (stream as { behaviorHints?: { filename?: unknown } }).behaviorHints;
+  const given = hints?.filename;
+  if (typeof given !== 'string' || /[a-z][a-z0-9+.-]*:\/\//i.test(given)) return undefined;
+  const name = given.split(/[\\/]/).at(-1)?.trim() ?? '';
+  return name === '' || name.length > MAX_FILE_NAME_LENGTH ? undefined : name;
+}
+
 /** Candidates for one addon's streams, in the addon's order, with the raw streams kept alongside. */
 export function toCandidates(
   addon: CandidateAddon,

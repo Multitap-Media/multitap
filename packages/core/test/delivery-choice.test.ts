@@ -183,7 +183,7 @@ describe('chooseDelivery', () => {
       ['height', 'bit-depth', 'hdr-unknown'],
     ],
     ['HDR it shows', { source: hevc({ hdr: 'hdr10' }) }, 'direct', [], []],
-    ['HDR it does not', { source: hevc({ hdr: 'dv' }) }, 'transcode', ['hdr'], ['hdr']],
+    ['HDR it does not', { source: hevc({ hdr: 'hlg' }) }, 'transcode', ['hdr'], ['hdr']],
     [
       '10 bits, HDR not reported',
       { source: hevc({}) },
@@ -252,6 +252,49 @@ describe('chooseDelivery', () => {
     // No entry allows a 2160p High picture, though each allows a part of it.
     const tall = source({ video: { codec: 'h264', height: 2160, profile: 'High' } });
     expect(choose({ player, source: tall }).delivery).toBe('transcode');
+  });
+});
+
+describe('a player’s limits', () => {
+  const plays = (source: SourceFacts, ...video: PlayerCapabilities['video']) =>
+    choose({ source, player: { ...PLAYER, video } }).notRemux;
+  const tenBit = { codec: 'hevc' as const, maxBitDepth: 10 };
+
+  it('allow a frame rate by codec and height, and one nobody knows', () => {
+    const video: PlayerCapabilities['video'] = [
+      { codec: 'h264', maxHeight: 2160, maxFrameRate: 30 },
+      { codec: 'h264', maxHeight: 1080, maxFrameRate: 60 },
+    ];
+    const film = (height: number, frameRate?: number) =>
+      source({
+        video: { codec: 'h264', height, profile: 'High', ...(frameRate && { frameRate }) },
+      });
+    expect(plays(film(2160, 23.976), ...video)).toEqual([]);
+    expect(plays(film(1080, 59.94), ...video)).toEqual([]);
+    expect(plays(film(2160, 59.94), ...video)).toEqual(['frame-rate']);
+    expect(plays(film(2160), ...video)).toEqual([]);
+  });
+
+  it('let Dolby Vision play by its profile, or as what it is without', () => {
+    const eight = hevc({ hdr: 'hdr10', dolbyVision: { profile: 8 } });
+    const five = hevc({ dolbyVision: { profile: 5 } });
+    const unknown = hevc({ dolbyVision: {} });
+    const sdr = { ...tenBit };
+    const hdr10: PlayerCapabilities['video'][number] = { ...tenBit, hdr: ['hdr10'] };
+    const dolby = { ...tenBit, dolbyVision: [5, 8] };
+    expect([eight, five, unknown].map((film) => plays(film, sdr))).toEqual([
+      ['hdr'],
+      ['hdr'],
+      ['hdr'],
+    ]);
+    expect([eight, five, unknown].map((film) => plays(film, hdr10))).toEqual([
+      [],
+      ['hdr'],
+      ['hdr'],
+    ]);
+    // An unknown one may be a disc's 7.
+    expect([eight, five, unknown].map((film) => plays(film, dolby))).toEqual([[], [], ['hdr']]);
+    expect(plays(unknown, { ...tenBit, dolbyVision: [5, 7, 8] })).toEqual([]);
   });
 });
 

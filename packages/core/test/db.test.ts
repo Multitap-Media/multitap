@@ -118,6 +118,8 @@ describe('database', () => {
       '0014_engine_kinds',
       '0015_remux_sessions',
       '0016_session_media',
+      '0017_session_file_name',
+      '0018_media_dolby_vision',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({

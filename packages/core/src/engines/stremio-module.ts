@@ -178,13 +178,16 @@ function factsOf(probe: StremioProbe, init: InitVideo): SourceFacts {
   if (video?.width !== undefined) facts.video.width = video.width;
   const frameRate = probe.keyframes === undefined ? undefined : frameRateOf(probe.keyframes);
   if (frameRate !== undefined) facts.video.frameRate = frameRate;
-  if (init.dvProfile !== undefined) facts.video.dvProfile = init.dvProfile;
   if (video?.height !== undefined) facts.video.height = video.height;
   if (init.profile !== undefined) facts.video.profile = init.profile;
   if (init.bitDepth !== undefined) facts.video.bitDepth = init.bitDepth;
-  const hdr = video?.dolbyVision === true ? 'dv' : video?.hdr10 === true ? 'hdr10' : undefined;
-  const found = init.hdr === 'dv' ? 'dv' : (hdr ?? init.hdr);
-  if (found !== undefined) facts.video.hdr = found;
+  const dolbyVision = init.dolbyVision ?? (video?.dolbyVision === true ? {} : undefined);
+  if (dolbyVision !== undefined) facts.video.dolbyVision = dolbyVision;
+  // Under Dolby Vision only the init segment tells what is right without it.
+  const hdr = dolbyVision === undefined && video?.hdr10 === true ? 'hdr10' : init.hdr;
+  if (hdr !== undefined && (dolbyVision === undefined || init.dolbyVision !== undefined)) {
+    facts.video.hdr = hdr;
+  }
   return facts;
 }
 

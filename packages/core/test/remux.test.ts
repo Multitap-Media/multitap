@@ -202,7 +202,26 @@ describe('init segments', () => {
         entry: 'hev1',
         config: [hvcC(), colr(16), box('dvvC', Buffer.from([1, 0, 0x10, 0x35, 0x10]))],
       },
-      { codec: 'hevc', profile: 'Main 10', bitDepth: 10, hdr: 'dv', dvProfile: 8 },
+      {
+        codec: 'hevc',
+        profile: 'Main 10',
+        bitDepth: 10,
+        hdr: 'hdr10',
+        dolbyVision: { profile: 8 },
+      },
+    ],
+    [
+      'Dolby Vision that looks wrong without it',
+      { entry: 'hev1', config: [hvcC(), box('dvcC', Buffer.from([1, 0, 0x0a, 0x35, 0x00]))] },
+      { codec: 'hevc', profile: 'Main 10', bitDepth: 10, dolbyVision: { profile: 5 } },
+    ],
+    [
+      'Dolby Vision under a name of its own, which other players refuse',
+      {
+        entry: 'dvh1',
+        config: [hvcC(), colr(16), box('dvvC', Buffer.from([1, 0, 0x10, 0x35, 0x10]))],
+      },
+      { codec: 'hevc', profile: 'Main 10', bitDepth: 10, dolbyVision: { profile: 8 } },
     ],
     [
       'unspecified colours',

@@ -12,9 +12,8 @@ import { z } from 'zod';
 import { text } from './text.ts';
 import { AddonStatusSchema } from './browse.ts';
 import { DELIVERIES, ENGINE_ID_PATTERN } from './engines.ts';
-import { PLAYER_CONTAINERS, PlayerCapabilitiesSchema } from './player.ts';
+import { PICTURE_HDR, PLAYER_CONTAINERS, PlayerCapabilitiesSchema } from './player.ts';
 import {
-  HDR_FORMATS,
   HIGH_RES_POLICIES,
   LanguageCodeSchema,
   MAX_BINGE_GROUP_LENGTH,
@@ -143,7 +142,7 @@ export const EngineStatusSchema = z
 export type EngineStatus = z.infer<typeof EngineStatusSchema>;
 
 /** `none`: the source says it is SDR. */
-export const MEDIA_HDR = ['none', ...HDR_FORMATS] as const;
+export const MEDIA_HDR = ['none', ...PICTURE_HDR] as const;
 export type MediaHdr = (typeof MEDIA_HDR)[number];
 
 export const MediaVideoSchema = z
@@ -164,12 +163,17 @@ export const MediaVideoSchema = z
     }),
     hdr: z.enum(MEDIA_HDR).optional().meta({
       description:
-        '`none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have.',
+        '`none` for SDR; absent when unknown. Of a Dolby Vision source it is what a player without Dolby Vision shows, and absent when that looks wrong (profile 5) or is unknown.',
     }),
-    dvProfile: z.number().int().nonnegative().optional().meta({
-      description: 'Dolby Vision profile, where the engine shows it.',
-      example: 8,
-    }),
+    dolbyVision: z
+      .object({
+        profile: z.number().int().nonnegative().optional().meta({
+          description: 'Absent when the engine does not show it.',
+          example: 8,
+        }),
+      })
+      .optional()
+      .meta({ description: 'Present for a Dolby Vision source.' }),
     bitrate: z.number().int().positive().optional().meta({
       description: 'Bits per second of the video track, where the file says so.',
     }),
@@ -263,6 +267,11 @@ export const PlaybackSessionSchema = z
     media: SessionMediaSchema.optional().meta({
       description:
         "The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles.",
+    }),
+    fileName: z.string().optional().meta({
+      description:
+        "The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.",
+      example: 'Movie.2026.1080p.WEB-DL.mkv',
     }),
     tracks: SessionTracksSchema.optional().meta({
       description: 'The audio and subtitle tracks of the playing source, once `ready`.',

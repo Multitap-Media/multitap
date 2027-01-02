@@ -37,9 +37,12 @@ export interface SourceFacts {
     frameRate?: number;
     profile?: string;
     bitDepth?: number;
-    /** Lower case; `none` for SDR, and absent when the engine doesn't say. */
+    /**
+     * Lower case; `none` for SDR, and absent when the engine doesn't say. Of a
+     * Dolby Vision source: what it is without Dolby Vision, if that looks right.
+     */
     hdr?: string;
-    dvProfile?: number;
+    dolbyVision?: { profile?: number };
     /** Bits per second of the track. */
     bitrate?: number;
   };

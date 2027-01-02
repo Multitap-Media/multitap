@@ -54,6 +54,8 @@ export interface PlaybackSessionRecord {
   tracks: SessionTracks | null;
   /** The playing source as the engine's probe found it; set with the chosen source. */
   media: SessionMedia | null;
+  /** The playing source's file name, if its addon gave one; set with the chosen source. */
+  fileName: string | null;
   /** Index into `tracks.audio` to start with; set with the chosen source. */
   audioTrack: number | null;
   /** The playing source's `bingeGroup`; set with the chosen source. */
@@ -107,6 +109,7 @@ export interface ChosenSource {
   quality: SessionQuality | null;
   tracks: SessionTracks | null;
   media: SessionMedia | null;
+  fileName: string | null;
   audioTrack: number | null;
   bingeGroup: string | null;
   /** A live source: the session's delivery becomes `direct`. */

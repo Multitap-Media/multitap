@@ -1697,15 +1697,18 @@ export interface components {
              */
             bitDepth?: number;
             /**
-             * @description `none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have.
+             * @description `none` for SDR; absent when unknown. Of a Dolby Vision source it is what a player without Dolby Vision shows, and absent when that looks wrong (profile 5) or is unknown.
              * @enum {string}
              */
-            hdr?: "none" | "hdr10" | "hdr10+" | "dv" | "hlg";
-            /**
-             * @description Dolby Vision profile, where the engine shows it.
-             * @example 8
-             */
-            dvProfile?: number;
+            hdr?: "none" | "hdr10" | "hdr10+" | "hlg";
+            /** @description Present for a Dolby Vision source. */
+            dolbyVision?: {
+                /**
+                 * @description Absent when the engine does not show it.
+                 * @example 8
+                 */
+                profile?: number;
+            };
             /** @description Bits per second of the video track, where the file says so. */
             bitrate?: number;
         };
@@ -2043,6 +2046,11 @@ export interface components {
                 bitrate?: number;
                 video?: components["schemas"]["MediaVideo"];
             };
+            /**
+             * @description The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.
+             * @example Movie.2026.1080p.WEB-DL.mkv
+             */
+            fileName?: string;
             /** @description The audio and subtitle tracks of the playing source, once `ready`. */
             tracks?: {
                 /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track. */
@@ -2147,8 +2155,21 @@ export interface components {
              * @example 10
              */
             maxBitDepth?: number;
+            /**
+             * @description Most frames per second at this codec and height. For a player that does 4K at 30 and 1080p at 60, give two entries. A source whose frame rate is unknown is let through, unlike with the other limits: few are faster than 30. Absent: any.
+             * @example 60
+             */
+            maxFrameRate?: number;
             /** @description HDR formats the player shows properly. Absent or empty: SDR only. */
-            hdr?: ("hdr10" | "hdr10+" | "dv" | "hlg")[];
+            hdr?: ("hdr10" | "hdr10+" | "hlg")[];
+            /**
+             * @description Dolby Vision profiles the player shows. Absent or empty: none. It then still takes a source whose picture is right without Dolby Vision (the source's `media.video.hdr`) and that the rest of the entry allows.
+             * @example [
+             *       5,
+             *       8
+             *     ]
+             */
+            dolbyVision?: number[];
         };
         Problem: {
             /** @example about:blank */

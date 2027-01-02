@@ -4,7 +4,6 @@
  * source to choose between direct, remux and transcode.
  */
 import { z } from 'zod';
-import { HDR_FORMATS } from './selection.ts';
 import { text } from './text.ts';
 
 /** Containers of a file played directly. HLS is assumed: every session may use it. */
@@ -38,6 +37,13 @@ export const PLAYER_AUDIO_CODECS = [
 ] as const;
 export type PlayerAudioCodec = (typeof PLAYER_AUDIO_CODECS)[number];
 
+/**
+ * What a picture can be besides SDR. Dolby Vision isn't one of them: it comes
+ * on top of one of these, or of a picture that looks wrong without it.
+ */
+export const PICTURE_HDR = ['hdr10', 'hdr10+', 'hlg'] as const;
+export type PictureHdr = (typeof PICTURE_HDR)[number];
+
 export const PlayerVideoSchema = z
   .object({
     codec: z.enum(PLAYER_VIDEO_CODECS),
@@ -58,9 +64,23 @@ export const PlayerVideoSchema = z
       description: 'Absent: any.',
       example: 10,
     }),
-    hdr: z.array(z.enum(HDR_FORMATS)).max(HDR_FORMATS.length).optional().meta({
+    maxFrameRate: z.number().min(1).max(1000).optional().meta({
+      description:
+        'Most frames per second at this codec and height. For a player that does 4K at 30 and 1080p at 60, give two entries. A source whose frame rate is unknown is let through, unlike with the other limits: few are faster than 30. Absent: any.',
+      example: 60,
+    }),
+    hdr: z.array(z.enum(PICTURE_HDR)).max(PICTURE_HDR.length).optional().meta({
       description: 'HDR formats the player shows properly. Absent or empty: SDR only.',
     }),
+    dolbyVision: z
+      .array(z.number().int().min(0).max(20))
+      .max(20)
+      .optional()
+      .meta({
+        description:
+          "Dolby Vision profiles the player shows. Absent or empty: none. It then still takes a source whose picture is right without Dolby Vision (the source's `media.video.hdr`) and that the rest of the entry allows.",
+        example: [5, 8],
+      }),
   })
   .meta({ id: 'PlayerVideo' });
 export type PlayerVideo = z.infer<typeof PlayerVideoSchema>;

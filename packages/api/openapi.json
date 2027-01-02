@@ -1779,16 +1779,21 @@
               "none",
               "hdr10",
               "hdr10+",
-              "dv",
               "hlg"
             ],
-            "description": "`none` for SDR; absent when unknown. Dolby Vision wins over the HDR10 layer it may have."
+            "description": "`none` for SDR; absent when unknown. Of a Dolby Vision source it is what a player without Dolby Vision shows, and absent when that looks wrong (profile 5) or is unknown."
           },
-          "dvProfile": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Dolby Vision profile, where the engine shows it.",
-            "example": 8
+          "dolbyVision": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Absent when the engine does not show it.",
+                "example": 8
+              }
+            },
+            "description": "Present for a Dolby Vision source."
           },
           "bitrate": {
             "type": "integer",
@@ -2594,6 +2599,11 @@
             },
             "description": "The playing source as the engine's probe found it, set with `chosen`: the source itself, not what a transcode makes of it. A field the engine doesn't know is absent; `tracks` has the audio and subtitles."
           },
+          "fileName": {
+            "type": "string",
+            "description": "The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.",
+            "example": "Movie.2026.1080p.WEB-DL.mkv"
+          },
           "tracks": {
             "type": "object",
             "properties": {
@@ -2819,6 +2829,13 @@
             "description": "Absent: any.",
             "example": 10
           },
+          "maxFrameRate": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Most frames per second at this codec and height. For a player that does 4K at 30 and 1080p at 60, give two entries. A source whose frame rate is unknown is let through, unlike with the other limits: few are faster than 30. Absent: any.",
+            "example": 60
+          },
           "hdr": {
             "type": "array",
             "items": {
@@ -2826,12 +2843,25 @@
               "enum": [
                 "hdr10",
                 "hdr10+",
-                "dv",
                 "hlg"
               ]
             },
-            "maxItems": 4,
+            "maxItems": 3,
             "description": "HDR formats the player shows properly. Absent or empty: SDR only."
+          },
+          "dolbyVision": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "maxItems": 20,
+            "description": "Dolby Vision profiles the player shows. Absent or empty: none. It then still takes a source whose picture is right without Dolby Vision (the source's `media.video.hdr`) and that the rest of the entry allows.",
+            "example": [
+              5,
+              8
+            ]
           }
         },
         "required": [

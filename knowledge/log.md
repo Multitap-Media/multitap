@@ -1,4 +1,6 @@
 ## 2027-01-02
+* **Update**: A `player` has `maxFrameRate` and `dolbyVision` (profiles), and a session's `media.video` has `dolbyVision` in place of `dvProfile`, with `hdr` saying what the picture is without it (breaking; maintainer: breaking changes are allowed). Built, not released. Updated `concept/delivery-modes.md`, `architecture/playback-session.md` and `architecture/core-persistence.md` (migration 0018).
+* **Update**: A session has `fileName`, its source's file name as the addon gave it. Built, not released. Updated `architecture/playback-session.md` and `architecture/core-persistence.md` (migration 0017).
 * **Creation**: `decision/remux-shared-cache.md` (maintainer): viewers of a remux share one session on Stremio's server, through segments its adapter keeps in memory (`MULTITAP_REMUX_CACHE_BYTES`). Built, not released. Updated `architecture/remux-engine.md`, `architecture/media-gateway-proxy.md`, `architecture/configuration.md`, `decision/index.md` and `project-map.md`.
 * **Update**: Measured how far apart players on one session of Stremio's server may be, what a segment cache in front changes, and several audio and subtitle tracks at once. Updated `discovery/stremio-server-remux-trial.md`.
 

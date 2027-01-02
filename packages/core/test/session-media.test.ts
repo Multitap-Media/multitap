@@ -2,6 +2,7 @@
 import { SessionMediaSchema } from '@multitap/api';
 import { afterEach, describe, expect, it } from 'vitest';
 import { frameRateOf, reportedFrameRate } from '../src/engines/frame-rate.ts';
+import { fileNameOf } from '../src/selection/candidates.ts';
 import { mediaOf } from '../src/sessions/media.ts';
 import { must } from './selection-fixtures.ts';
 import { httpStream, MOVIE, sessionRig, type Rig } from './session-setup.ts';
@@ -67,8 +68,8 @@ describe('mediaOf', () => {
         width: 3840,
         height: 1600,
         frameRate: 23.976,
-        hdr: 'dv',
-        dvProfile: 8,
+        hdr: 'hdr10',
+        dolbyVision: { profile: 8 },
         bitrate: 18_000_000,
       },
       tracks: { audio: [], subtitles: [] },
@@ -85,8 +86,8 @@ describe('mediaOf', () => {
         frameRate: 23.976,
         // From the profile.
         bitDepth: 10,
-        hdr: 'dv',
-        dvProfile: 8,
+        hdr: 'hdr10',
+        dolbyVision: { profile: 8 },
         bitrate: 18_000_000,
       },
     });
@@ -102,6 +103,29 @@ describe('mediaOf', () => {
       }),
     ).toEqual({ video: { codec: 'h264' } });
     expect(mediaOf({ tracks: { audio: [], subtitles: [] } })).toEqual({});
+  });
+});
+
+describe('fileNameOf', () => {
+  const named = (filename: string) =>
+    fileNameOf({ ...httpStream('film'), behaviorHints: { filename } } as never);
+
+  it('is the addon’s file name, without its folders', () => {
+    expect(named('Film.2026.1080p.mkv')).toBe('Film.2026.1080p.mkv');
+    expect(named('Some Pack/Season 1/E01.mkv')).toBe('E01.mkv');
+    expect(named('Some Pack\\E01.mkv')).toBe('E01.mkv');
+  });
+
+  it('is absent without one, and never a URL', () => {
+    expect(fileNameOf(httpStream('film'))).toBeUndefined();
+    for (const given of [
+      '',
+      ' ',
+      'folder/',
+      'https://debrid.example/key/film.mkv',
+      'x'.repeat(501),
+    ])
+      expect(named(given)).toBeUndefined();
   });
 });
 
@@ -172,5 +196,20 @@ describe('a session', () => {
       },
     ]);
     expect((await r.repo.get(session.id))?.media).toEqual(media);
+    // This addon gave no file name.
+    expect(ready).not.toHaveProperty('fileName');
+  });
+
+  it('shows its source’s file name once ready, kept in the database', async () => {
+    const r = (rig = await sessionRig());
+    const stream = {
+      ...httpStream('film'),
+      behaviorHints: { filename: 'Pack/Film.2026.1080p.mkv' },
+    } as ReturnType<typeof httpStream>;
+    const { session } = await r.service.create({ item: MOVIE, source: { key: r.list(stream) } });
+    expect(session.fileName).toBeUndefined();
+    await r.settle();
+    expect(must(await r.service.get(session.id)).fileName).toBe('Film.2026.1080p.mkv');
+    expect((await r.repo.get(session.id))?.fileName).toBe('Film.2026.1080p.mkv');
   });
 });
