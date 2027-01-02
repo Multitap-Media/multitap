@@ -26,6 +26,7 @@ import { detailOf, EngineSessionNotFoundError, isAbort, pointsAtEngine } from '.
 import { frameRateOf } from './frame-rate.ts';
 import type {
   EngineHandle,
+  EngineSlots,
   PrepareRequest,
   PrepareResult,
   SourceFacts,
@@ -298,7 +299,7 @@ export class StremioEngineModule implements OwnedEngineModule {
         { version: settings.version, needed: STREMIO_MIN_VERSION },
         "the engine's version is too old to remux",
       );
-      return fail('delivery-unavailable', false);
+      return { ...fail('delivery-unavailable', false), notRemuxed: ['engine-version'] };
     }
     const limit = this.#setLimits(entry, settings).sessions;
     // Asked again below, when the slot is taken: no source is read for nothing.
@@ -349,17 +350,17 @@ export class StremioEngineModule implements OwnedEngineModule {
     }
 
     const video = videoOf(probe);
-    const refuse = (why: string): Failure => {
+    const refuse = (...why: string[]): Failure => {
       log.info(
         { why, container: probe.formatName, video: video?.codec },
         'source cannot be copied',
       );
-      return fail('delivery-unavailable', false);
+      return { ...fail('delivery-unavailable', false), notRemuxed: why };
     };
     const codec = wanted.videoCodecs.find((c) => c === video?.codec);
     if (video === undefined || codec === undefined) return refuse('video-codec');
     if (video.height !== undefined && video.height > engine.capabilities.liveMaxHeight) {
-      return refuse('height');
+      return refuse('engine-height');
     }
     const segments = segmentsOfCopy(probe.keyframes);
     if (typeof segments !== 'number') return refuse(segments);
@@ -380,7 +381,8 @@ export class StremioEngineModule implements OwnedEngineModule {
       if (typeof init === 'string') return refuse(init);
       const facts = factsOf(probe, init);
       request.onSource?.(facts);
-      if (!wanted.accepts(facts)) return refuse('player');
+      const blockers = wanted.blockers(facts);
+      if (blockers.length > 0) return refuse(...blockers);
 
       const remux: RemuxSession = {
         videoCodecs: [...wanted.videoCodecs],
@@ -533,6 +535,12 @@ export class StremioEngineModule implements OwnedEngineModule {
   // ---- Limits -----------------------------------------------------------------------
 
   /** The engine's limits: what its operator configured here, at most what the server keeps. */
+  /** Undefined until something was asked of the engine, and for another module's. */
+  slots(engineId: string): EngineSlots | undefined {
+    const limit = this.#limits.get(engineId)?.sessions;
+    return limit === undefined ? undefined : { sessions: this.#slots.taken(engineId), limit };
+  }
+
   #setLimits(
     { engine }: StremioEntry,
     { transcodeConcurrency: concurrency, transcodeTrackConcurrency: tracks }: StremioSettings,

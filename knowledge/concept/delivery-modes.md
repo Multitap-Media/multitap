@@ -45,7 +45,7 @@ Transcoding every session is the right default for a watch party but wasteful fo
 
 It judges the source and the player only. The engine's side (a free slot, the keyframes) and the range request that proves seeking belong to the steps that act on it ([[architecture/remux-engine]]).
 
-**The log.** With `player`, one `info` line for each source probed for a transcode: the codecs, `wouldChoose`, `notDirect` and `notRemux`. At `debug`, another line judges the source for four typical players (`browser`, `browserHevc`, `iphone`, `native`), leaving the request's limits out, so real use shows what direct play and remux would give. A source too tall to transcode is logged too. Lines carry no names or URLs.
+**The log.** With `player`, one `info` line for each source probed for a transcode: the codecs, `wouldChoose`, `notDirect` and `notRemux`. At `debug`, another line judges the source for four typical players (`browser`, `browserHevc`, `iphone`, `native`), leaving the request's limits out, so real use shows what direct play and remux would give. A source too tall to transcode is logged too. Lines carry no names or URLs. Clients get the reason for a transcode as the session's `notRemuxed` ([[architecture/playback-session]]).
 
 **Identity.** `player` isn't part of a session's identity while nothing depends on it. The step that acts on it adds it, only when given, so stored identities still match.
 

@@ -64,6 +64,20 @@ The next release is a minor one (`/v1` changes in a breaking way).
 - **A session has `fileName`,** its playing source's file name as the addon gave
   it, without any path. Absent when the addon gives none. Show it only to
   whoever may see the sources.
+- **A session has `chosenSource`:** the playing source as its addon listed it
+  (addon, labels, size, debrid cache state), for a picked source as well.
+  Until now only auto-selected sessions had it, among their `candidates`.
+- **A session says why its video isn't sent as it is,** in `notRemuxed`: for
+  example `hdr`, `keyframe-gap` or `engine-busy`. It is there when `auto` with a
+  `player` ends in a transcode, and when a picked source fails with
+  `delivery-unavailable` (also on `session.failed`). More reasons may be added.
+- **Tracks have a `title`** ("Commentary", "Forced"), where the engine says it.
+  Rivulet Engine does for subtitles, and for audio only where a track has no
+  language. `tracks.imageSubtitles` lists the PGS and VobSub subtitles, which
+  aren't offered.
+- **Engines have a `load`** on `/v1/admin/engines`: how many sessions count
+  against the engine's concurrency now, and how many it takes.
+- Migration `0020_session_source_details`.
 
 ## 0.3.0 (2027-01-01)
 

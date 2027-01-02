@@ -298,31 +298,38 @@ export const PLAIN_PLAYER: PlayerCapabilities = {
 };
 
 /**
- * Whether the release name already says a remux won't do, so `auto` needn't
- * have a second engine read the source to find out. A name that is wrong only
- * costs the remux: the session is transcoded, as without one.
+ * What in the release name already says a remux won't do, so that `auto`
+ * needn't have a second engine read the source to find out. A name that is
+ * wrong only costs the remux: the session is transcoded, as without one.
  */
 export function remuxRuledOut(
   parsed: ParsedSource,
   player: PlayerCapabilities,
   quality: SessionQuality | undefined,
-): boolean {
+): DeliveryBlocker[] {
   const { codec, container, hdr, height } = parsed;
-  if (container !== undefined && !REMUX_EXTENSIONS.has(container)) return true;
+  const out: DeliveryBlocker[] = [];
   const entries = player.video.filter(
     (entry) => REMUX_CODECS.has(entry.codec) && (codec === undefined || entry.codec === codec),
   );
-  const fits = entries.some(
-    (entry) =>
-      (height === undefined || entry.maxHeight === undefined || height <= entry.maxHeight) &&
-      // Which format exactly is for the probe: Dolby Vision often has an HDR10 layer.
-      (hdr === undefined || (entry.hdr ?? []).length > 0 || (entry.dolbyVision ?? []).length > 0),
-  );
-  return !fits || (height !== undefined && height > (quality?.maxHeight ?? height));
+  const byEntry = entries.map((entry) => {
+    const blockers: DeliveryBlocker[] = [];
+    if (height !== undefined && height > (entry.maxHeight ?? height)) blockers.push('height');
+    // Which format exactly is for the probe: Dolby Vision often has an HDR10 layer.
+    const shown = (entry.hdr ?? []).length + (entry.dolbyVision ?? []).length;
+    if (hdr !== undefined && shown === 0) blockers.push('hdr');
+    return blockers;
+  });
+  out.push(...(fewest(byEntry) ?? ['video-codec']));
+  if (height !== undefined && height > (quality?.maxHeight ?? height)) out.push('quality');
+  if (container !== undefined && !REMUX_EXTENSIONS.has(container)) out.push('container');
+  return out;
 }
 
 /** What the player has an engine copy and convert; undefined when it takes no codec a remux can carry. */
-export function remuxCodecs(player: PlayerCapabilities): Omit<RemuxRequest, 'accepts'> | undefined {
+export function remuxCodecs(
+  player: PlayerCapabilities,
+): Omit<RemuxRequest, 'blockers'> | undefined {
   const videoCodecs = REMUX_VIDEO_CODECS.filter((codec) =>
     player.video.some((entry) => entry.codec === codec),
   );

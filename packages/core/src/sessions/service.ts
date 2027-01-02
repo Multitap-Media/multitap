@@ -17,6 +17,7 @@ import {
   PLAYBACK_SESSION_STATUSES,
   type MultitapEventInput,
   type CreateSession,
+  type ChosenSource,
   type EngineDescriptor,
   type EngineStatus,
   type HighResPolicy,
@@ -314,6 +315,8 @@ export function sessionView(
   if (record.bingeGroup !== null) view.bingeGroup = record.bingeGroup;
   if (record.media !== null) view.media = record.media;
   if (record.fileName !== null) view.fileName = record.fileName;
+  if (record.chosenSource !== null) view.chosenSource = record.chosenSource;
+  if (record.notRemuxed !== null) view.notRemuxed = [...record.notRemuxed];
   if (record.tracks !== null) view.tracks = record.tracks;
   if (record.audioTrack !== null) view.audioTrack = record.audioTrack;
   if (record.profileId !== null) view.profileId = record.profileId;
@@ -331,11 +334,19 @@ export function handleOf(record: PlaybackSessionRecord): EngineHandle | undefine
     : { engineId: record.engineId, sid: record.sid, quality: record.quality };
 }
 
-/** What a ready session records as its profile's last source (addon and labels). */
-type SourceOrigin = Pick<SourceCandidate, 'addonId' | 'addonName' | 'name' | 'title'>;
+/** The parts of a candidate a session keeps: no score, which is for one engine and one list. */
+const listedAs = (c: ChosenSource): ChosenSource => ({
+  addonId: c.addonId,
+  addonName: c.addonName,
+  kind: c.kind,
+  name: c.name,
+  title: c.title,
+  parsed: c.parsed,
+  ...(c.local === undefined ? {} : { local: c.local }),
+});
 
 type Plan =
-  | { kind: 'picked'; key: string; stream: Stream; origin: SourceOrigin; parsed: ParsedSource }
+  | { kind: 'picked'; key: string; stream: Stream; origin: ChosenSource }
   | {
       kind: 'auto';
       preferBingeGroup?: string | undefined;
@@ -366,8 +377,10 @@ interface Job {
   };
   /** Engines to try a remux on, best first. Without one the session is transcoded. */
   remuxers: EngineDescriptor[];
-  /** `auto`: candidate keys no remux is tried for again. */
-  notRemuxed: Set<string>;
+  /** `auto`: candidate keys no remux is tried for again, and why. */
+  notRemuxed: Map<string, readonly string[]>;
+  /** Why the source being transcoded isn't copied, for a request with a `player`. */
+  whyNot: readonly string[];
   /** Admission was asked already ({@link SessionService.#admit}); else it is before the first transcode. */
   admitted: boolean;
 }
@@ -383,7 +396,8 @@ const ENGINE_REFUSED: ReadonlySet<string> = new Set(['engine-busy', 'engine-offl
 /** Failures of a source on any engine: no use in transcoding it. */
 const SOURCE_FAILED: ReadonlySet<string> = new Set(['too-short', 'external']);
 
-type AttemptResult = PrepareResult | { ok: false; reason: 'attempt-timeout'; retryable: true };
+type AttemptResult =
+  PrepareResult | { ok: false; reason: 'attempt-timeout'; retryable: true; notRemuxed?: undefined };
 
 /** Audio languages for the session's start track, most wanted first. */
 const wantedAudio = (job: Pick<Job, 'audioLanguage' | 'preferredLanguages'>): readonly string[] =>
@@ -577,10 +591,16 @@ export class SessionService {
           "This candidate key belongs to another item's source list.",
         );
       }
-      const addon = { id: stored.addonId, name: stored.addonName ?? stored.addonId };
-      const origin = toCandidate(addon, stored.stream) ?? {
+      const addon = {
+        id: stored.addonId,
+        name: stored.addonName ?? stored.addonId,
+        engineId: stored.requiresEngine,
+        local: stored.local,
+      };
+      const origin = toCandidate(addon, stored.stream, { type: stored.type }) ?? {
         addonId: addon.id,
         addonName: addon.name,
+        kind: 'external' as const,
         name: '',
         title: '',
         parsed: {},
@@ -590,7 +610,6 @@ export class SessionService {
         key: request.source.key,
         stream: stored.stream,
         origin,
-        parsed: origin.parsed,
       };
       if (stored.flags !== undefined) {
         // An explicit choice still plays; the key is a hash, never a URL.
@@ -682,7 +701,7 @@ export class SessionService {
       const remuxFirst =
         !remux &&
         remuxers.length > 0 &&
-        (plan.kind === 'auto' || !this.#ruledOut(plan.parsed, request));
+        (plan.kind === 'auto' || this.#ruledOut(plan.origin.parsed, request).length === 0);
       if (mode !== 'full' && !remuxFirst) this.#admit(engine);
       const now = this.#o.clock();
       const record = await this.#o.repo.create(
@@ -731,7 +750,8 @@ export class SessionService {
         allowLive: delivery === 'auto' && mode === 'play',
         choice: { requested: delivery, player: request.player, quality: request.quality },
         remuxers,
-        notRemuxed: new Set(),
+        notRemuxed: new Map(),
+        whyNot: [],
         admitted: !remuxFirst,
       };
       this.#jobs.set(record.id, job);
@@ -770,7 +790,10 @@ export class SessionService {
       .sort((a, b) => rank(a) - rank(b));
   }
 
-  #ruledOut(parsed: ParsedSource, request: Pick<CreateSession, 'player' | 'quality'>): boolean {
+  #ruledOut(
+    parsed: ParsedSource,
+    request: Pick<CreateSession, 'player' | 'quality'>,
+  ): readonly string[] {
     return remuxRuledOut(parsed, request.player ?? PLAIN_PLAYER, request.quality);
   }
 
@@ -1036,6 +1059,17 @@ export class SessionService {
     return { resolving, playing };
   }
 
+  /** An engine's `load` for the admin routes: its own count where it keeps a hard limit. */
+  loadOf(engine: EngineDescriptor): NonNullable<EngineDescriptor['load']> {
+    const { resolving, playing } = this.engineLoad(engine.id);
+    return (
+      this.#o.engines.slots?.(engine.id) ?? {
+        sessions: resolving + playing,
+        limit: engine.capabilities.liveConcurrency,
+      }
+    );
+  }
+
   /**
    * Admission (okf:architecture/engine-session-lifecycle): a new session on an engine whose load already reaches
    * its `liveConcurrency` is logged (`warn`) or refused (`reject`, `503`).
@@ -1115,11 +1149,13 @@ export class SessionService {
     try {
       if (plan.kind === 'picked') {
         // A picked source has no fallback, so it keeps the engine's full timeouts.
-        const result = await this.#deliver(record, engine, plan, job, null);
+        const { key, stream, origin } = plan;
+        const source = { key, stream, parsed: origin.parsed };
+        const result = await this.#deliver(record, engine, source, job, null);
         if (result.ok) {
-          await this.#commitReady(record.id, plan.key, plan.stream, result, job, plan.origin);
+          await this.#commitReady(record.id, key, stream, result, job, origin);
         } else {
-          await this.#commitFailed(record.id, result.reason, undefined, job);
+          await this.#commitFailed(record.id, result.reason, undefined, job, result.notRemuxed);
         }
         return;
       }
@@ -1263,10 +1299,11 @@ export class SessionService {
     const { key, stream, parsed } = source;
     // A session that asked for a remux, or whose engine has nothing else, gets no transcode.
     const only = record.delivery === 'remux';
-    if (
-      job.remuxers.length > 0 &&
-      (only || (!job.notRemuxed.has(key) && !this.#ruledOut(parsed, job.choice)))
-    ) {
+    const known = only
+      ? []
+      : (job.notRemuxed.get(key) ?? this.#withoutTrying(record, parsed, job.choice, job.remuxers));
+    job.whyNot = known;
+    if (job.remuxers.length > 0 && known.length === 0) {
       const limit = only ? timeoutMs : Math.min(REMUX_TRY_MS, timeoutMs ?? REMUX_TRY_MS);
       let result: AttemptResult | undefined;
       for (const remuxer of job.remuxers) {
@@ -1283,7 +1320,8 @@ export class SessionService {
       if (result !== undefined) {
         if (only || result.ok || SOURCE_FAILED.has(result.reason)) return result;
         if (job.controller.signal.aborted) return result;
-        if (!ENGINE_REFUSED.has(result.reason)) job.notRemuxed.add(key);
+        job.whyNot = result.notRemuxed ?? [result.reason];
+        if (!ENGINE_REFUSED.has(result.reason)) job.notRemuxed.set(key, job.whyNot);
         this.#o.logger.info(
           { sessionId: record.id, reason: result.reason },
           'no remux of this source; transcoding it',
@@ -1302,6 +1340,22 @@ export class SessionService {
     }
     job.engineId = engine.id;
     return this.#attemptLimited(record, engine, key, stream, job, timeoutMs, false);
+  }
+
+  /** Why `auto` needn't try a remux of a source; empty when it should. */
+  #withoutTrying(
+    record: PlaybackSessionRecord,
+    parsed: ParsedSource,
+    choice: Job['choice'],
+    remuxers: readonly EngineDescriptor[],
+  ): readonly string[] {
+    const { player, requested } = choice;
+    if (player === undefined || requested !== 'auto') return [];
+    if (record.mode === 'full') return ['mode'];
+    const byName = this.#ruledOut(parsed, choice);
+    return remuxers.length === 0 && remuxCodecs(player) !== undefined
+      ? ['no-engine', ...byName]
+      : byName;
   }
 
   /**
@@ -1409,7 +1463,7 @@ export class SessionService {
     if (codecs === undefined) throw new Error('a remux session without a codec');
     return {
       ...codecs,
-      accepts: (source) => {
+      blockers: (source) => {
         const { notRemux } = chooseDelivery({
           source,
           player,
@@ -1423,7 +1477,7 @@ export class SessionService {
             'the player or the request rules out a remux of this source',
           );
         }
-        return notRemux.length === 0;
+        return notRemux;
       },
     };
   }
@@ -1480,7 +1534,7 @@ export class SessionService {
     stream: Stream,
     prepared: Extract<PrepareResult, { ok: true }>,
     job: Job,
-    origin: SourceOrigin,
+    origin: ChosenSource,
   ): Promise<void> {
     const { handle } = prepared;
     await this.#locked(`id:${id}`, async () => {
@@ -1492,6 +1546,7 @@ export class SessionService {
       const now = this.#o.clock();
       const tracks = prepared.tracks ?? null;
       const media = prepared.source === undefined ? null : mediaOf(prepared.source);
+      const copied = prepared.remux === true || prepared.live === true;
       // The engine can't choose the default audio rendition (server-go marks the
       // file's default), so Multitap resolves the wanted language to an index the
       // client selects: the request's audioLanguage, then its preferred languages.
@@ -1508,6 +1563,8 @@ export class SessionService {
           tracks,
           media,
           fileName: fileNameOf(stream) ?? null,
+          listed: listedAs(origin),
+          notRemuxed: copied || job.whyNot.length === 0 ? null : job.whyNot,
           audioTrack: audioTrack ?? null,
           bingeGroup: bingeGroupOf(stream) ?? null,
           live: prepared.live === true,
@@ -1571,7 +1628,7 @@ export class SessionService {
     record: PlaybackSessionRecord,
     key: string,
     stream: Stream,
-    origin: SourceOrigin,
+    origin: ChosenSource,
   ): Promise<void> {
     const profiles = this.#o.profiles;
     if (profiles === undefined || record.profileId === null) return;
@@ -1599,20 +1656,28 @@ export class SessionService {
     reason: string,
     attempts: number | undefined,
     job: Job,
+    notRemuxed?: readonly string[],
   ): Promise<void> {
     await this.#locked(`id:${id}`, async () => {
       if (job.controller.signal.aborted) return;
       const failed = await this.#o.repo.update(
         id,
-        { status: 'failed', failureReason: reason },
+        { status: 'failed', failureReason: reason, notRemuxed: notRemuxed ?? null },
         this.#o.clock(),
       );
       if (failed === undefined) return;
-      this.#o.logger.info({ sessionId: id, reason, attempts }, 'playback session failed');
+      this.#o.logger.info(
+        { sessionId: id, reason, attempts, notRemuxed },
+        'playback session failed',
+      );
       this.#emit({
         type: 'session.failed',
-        data:
-          attempts === undefined ? { sessionId: id, reason } : { sessionId: id, reason, attempts },
+        data: {
+          sessionId: id,
+          reason,
+          ...(attempts === undefined ? {} : { attempts }),
+          ...(notRemuxed === undefined ? {} : { notRemuxed: [...notRemuxed] }),
+        },
       });
       this.#changed(failed);
       this.#metrics();

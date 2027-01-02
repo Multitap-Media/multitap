@@ -26,6 +26,8 @@ export interface StoredStream {
   requiresEngine?: string | undefined;
   /** The candidate's safety flags (`SourceCandidate.flags`), when it was listed flagged. */
   flags?: ItemFlag[] | undefined;
+  /** The candidate's `local`. */
+  local?: true | undefined;
 }
 
 export interface StreamStoreOptions {

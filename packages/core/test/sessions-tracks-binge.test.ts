@@ -128,6 +128,7 @@ describe('session tracks and audioTrack (engine probe)', () => {
         { index: 0, lang: 'ita', codec: 'subrip', default: false },
         { index: 1, lang: 'eng', codec: 'ass', default: false },
       ],
+      imageSubtitles: [{ codec: 'hdmv_pgs_subtitle', lang: 'ita' }],
     });
     expect(session.audioTrack).toBe(1);
     // The indexes are the master's renditions.

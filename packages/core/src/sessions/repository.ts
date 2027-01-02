@@ -10,6 +10,7 @@
  * so no view or log built from a record can leak it (okf:architecture/secrets-policy).
  */
 import type {
+  ChosenSource as ListedSource,
   Delivery,
   HighResPolicy,
   PlaybackSessionStatus,
@@ -56,6 +57,10 @@ export interface PlaybackSessionRecord {
   media: SessionMedia | null;
   /** The playing source's file name, if its addon gave one; set with the chosen source. */
   fileName: string | null;
+  /** The playing source as its addon listed it; set with the chosen source. */
+  chosenSource: ListedSource | null;
+  /** Why the video isn't copied, for a request that would have had it so. */
+  notRemuxed: readonly string[] | null;
   /** Index into `tracks.audio` to start with; set with the chosen source. */
   audioTrack: number | null;
   /** The playing source's `bingeGroup`; set with the chosen source. */
@@ -97,6 +102,7 @@ export type PlaybackSessionPatch = Partial<
     | 'readyBy'
     | 'retainUntil'
     | 'releasedAt'
+    | 'notRemuxed'
   >
 >;
 
@@ -110,6 +116,8 @@ export interface ChosenSource {
   tracks: SessionTracks | null;
   media: SessionMedia | null;
   fileName: string | null;
+  listed: ListedSource;
+  notRemuxed: readonly string[] | null;
   audioTrack: number | null;
   bingeGroup: string | null;
   /** A live source: the session's delivery becomes `direct`. */

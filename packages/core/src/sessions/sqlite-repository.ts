@@ -6,6 +6,7 @@
  * `stream_json` column never reaches a record; only {@link getStream} reads it.
  */
 import type {
+  ChosenSource as ListedSource,
   SessionItem,
   SessionQuality,
   SessionMedia,
@@ -65,6 +66,8 @@ function fromRow(row: PublicRow): PlaybackSessionRecord {
     tracks: parse(row.tracks_json) as SessionTracks | null,
     media: parse(row.media_json) as SessionMedia | null,
     fileName: row.file_name,
+    chosenSource: parse(row.chosen_source_json) as ListedSource | null,
+    notRemuxed: parse(row.not_remuxed_json) as string[] | null,
     audioTrack: row.audio_track,
     bingeGroup: row.binge_group,
     profileId: row.profile_id,
@@ -84,6 +87,7 @@ function patchColumns(patch: PlaybackSessionPatch): Updateable<PlaybackSessionsT
   if (patch.readyBy !== undefined) set.ready_by = patch.readyBy;
   if (patch.retainUntil !== undefined) set.retain_until = patch.retainUntil;
   if (patch.releasedAt !== undefined) set.released_at = patch.releasedAt;
+  if (patch.notRemuxed !== undefined) set.not_remuxed_json = json(patch.notRemuxed);
   return set;
 }
 
@@ -131,6 +135,8 @@ export class SqliteSessionRepository implements SessionRepository {
         tracks_json: null,
         media_json: null,
         file_name: null,
+        chosen_source_json: null,
+        not_remuxed_json: null,
         audio_track: null,
         binge_group: null,
         profile_id: session.profileId ?? null,
@@ -180,6 +186,8 @@ export class SqliteSessionRepository implements SessionRepository {
         tracks_json: json(chosen.tracks),
         media_json: json(chosen.media),
         file_name: chosen.fileName,
+        chosen_source_json: json(chosen.listed),
+        not_remuxed_json: json(chosen.notRemuxed),
         audio_track: chosen.audioTrack,
         binge_group: chosen.bingeGroup,
         // A live source isn't transcoded: the engine only proxies it (okf:concept/delivery-modes).

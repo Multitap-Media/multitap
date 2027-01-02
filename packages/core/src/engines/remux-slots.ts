@@ -28,8 +28,13 @@ export class RemuxSlots {
     return used;
   }
 
+  /** How many are taken. */
+  taken(engineId: string): number {
+    return this.#used(engineId).size;
+  }
+
   hasRoom(engineId: string, limit: number): boolean {
-    return this.#used(engineId).size < limit;
+    return this.taken(engineId) < limit;
   }
 
   /** Whether a session still has its slot. */

@@ -76,6 +76,7 @@ const ProbeSchema = z.looseObject({
         width: z.number().optional().catch(undefined),
         height: z.number().optional().catch(undefined),
         lang: z.string().optional().catch(undefined),
+        title: z.string().optional().catch(undefined),
         default: z.boolean().optional().catch(undefined),
         channels: z.number().optional().catch(undefined),
         hdr: z.string().optional().catch(undefined),

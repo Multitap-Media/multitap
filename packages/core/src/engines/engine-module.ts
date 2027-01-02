@@ -45,6 +45,7 @@ import type {
   UnplayableEngineReason,
 } from './module.ts';
 import { reportedFrameRate } from './frame-rate.ts';
+import { imageSubtitlesOf, trackTitle } from './tracks.ts';
 import {
   LIVE_MANIFEST_PATH,
   LIVE_PLAYLIST_MAX_BYTES,
@@ -327,6 +328,8 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
     const out: MediaTrack = { index, default: s.default === true };
     if (s.lang !== undefined && s.lang !== '') out.lang = s.lang;
     if (s.codec !== '') out.codec = s.codec;
+    const title = trackTitle(s.title);
+    if (title !== undefined) out.title = title;
     if (s.track === 'audio') {
       if (s.channels !== undefined) out.channels = s.channels;
       if (s.profile !== undefined) out.profile = s.profile;
@@ -339,7 +342,26 @@ export function tracksOf(probe: ProbeResult): SessionTracks {
     subtitles: probe.streams
       .filter((s) => s.track === 'subtitle' && TEXT_SUBTITLE_CODECS.has(s.codec.toLowerCase()))
       .map(track),
+    ...imageSubtitlesOf(probe.streams),
   };
+}
+
+/**
+ * Gives the tracks without a title the one in a server-go master, whose probe
+ * has none. `NAME` is a subtitle's title, else its language, else a number;
+ * for audio the language comes first, so there it is rarely a title.
+ */
+export function nameTracks(tracks: SessionTracks, master: string): void {
+  for (const line of master.split('\n')) {
+    if (!line.startsWith('#EXT-X-MEDIA:')) continue;
+    const [, kind, index] = /URI="(audio|sub)(\d+)\.m3u8"/.exec(line) ?? [];
+    const name = /[:,]NAME="([^"]*)"/.exec(line)?.[1];
+    const language = /[:,]LANGUAGE="([^"]*)"/.exec(line)?.[1];
+    if (name === language || /^(?:Audio|Subtitle) \d+$/.test(name ?? '')) continue;
+    const track = (kind === 'audio' ? tracks.audio : tracks.subtitles)[Number(index)];
+    const title = trackTitle(name);
+    if (track !== undefined && title !== undefined) track.title ??= title;
+  }
 }
 
 /** The probe as {@link SourceFacts}; `videoSize` is the file's size as the addon gave it. */
@@ -922,6 +944,8 @@ export class ServerGoEngineModule implements EngineModule {
       }
       return failed(await this.#engineFailure(request.engineId, err, request.signal), err);
     }
+
+    nameTracks(source.tracks, master);
 
     const now = clock();
     const appliedJson = applied === undefined ? null : JSON.stringify(applied);

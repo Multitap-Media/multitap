@@ -82,6 +82,17 @@ export const EngineDescriptorSchema = z
       description: 'When the engine last answered a health check; null if never. Read-only.',
       example: '2026-09-30T20:00:00.000Z',
     }),
+    load: z
+      .object({
+        sessions: z.number().int().nonnegative(),
+        limit: z.number().int().nonnegative(),
+      })
+      .optional()
+      .meta({
+        description:
+          "How many sessions count against the engine's concurrency now, and how many it takes: `capabilities.liveConcurrency`, or for kind `stremio` its own setting where that is lower. Only an engine of that kind refuses one more. From memory: 0 right after Multitap starts. Read-only.",
+        example: { sessions: 1, limit: 2 },
+      }),
     proxyPasswordSet: z.boolean().optional().meta({
       description:
         'Multitap holds a proxy password for this engine (`proxyPassword` on PUT). The password itself is never returned. Read-only.',

@@ -64,21 +64,21 @@ const hevc = (video: object): SourceFacts =>
 
 describe('remuxRuledOut', () => {
   it.each([
-    ['nothing in the name', {}, undefined, false],
-    ['a codec it takes', { codec: 'hevc', height: 2160, container: 'mkv' }, undefined, false],
-    ['a codec it lacks', { codec: 'av1' }, undefined, true],
-    ['a codec no remux has', { codec: 'xvid' }, undefined, true],
-    ['a container without an index', { container: 'ts' }, undefined, true],
-    ['too tall for every codec', { height: 4320 }, undefined, true],
-    ['too tall for its codec', { codec: 'h264', height: 2160 }, undefined, true],
-    ['taller than asked for', { height: 1080 }, { maxHeight: 720 }, true],
-    ['as tall as asked for', { height: 720 }, { maxHeight: 720 }, false],
-    ['HDR, whichever', { codec: 'hevc', hdr: 'dv' }, undefined, false],
-    ['HDR in a codec it has only in SDR', { codec: 'h264', hdr: 'hdr10' }, undefined, true],
-  ] as [string, ParsedSource, SessionQuality | undefined, boolean][])(
+    ['nothing in the name', {}, undefined, []],
+    ['a codec it takes', { codec: 'hevc', height: 2160, container: 'mkv' }, undefined, []],
+    ['a codec it lacks', { codec: 'av1' }, undefined, ['video-codec']],
+    ['a codec no remux has', { codec: 'xvid' }, undefined, ['video-codec']],
+    ['a container without an index', { container: 'ts' }, undefined, ['container']],
+    ['too tall for every codec', { height: 4320 }, undefined, ['height']],
+    ['too tall for its codec', { codec: 'h264', height: 2160 }, undefined, ['height']],
+    ['taller than asked for', { height: 1080 }, { maxHeight: 720 }, ['quality']],
+    ['as tall as asked for', { height: 720 }, { maxHeight: 720 }, []],
+    ['HDR, whichever', { codec: 'hevc', hdr: 'dv' }, undefined, []],
+    ['HDR in a codec it has only in SDR', { codec: 'h264', hdr: 'hdr10' }, undefined, ['hdr']],
+  ] as [string, ParsedSource, SessionQuality | undefined, DeliveryBlocker[]][])(
     '%s',
     (_name, parsed, quality, expected) => {
-      expect(remuxRuledOut(parsed, PLAYER, quality)).toBe(expected);
+      expect(remuxRuledOut(parsed, PLAYER, quality)).toEqual(expected);
     },
   );
 });

@@ -97,6 +97,8 @@ export function loadPlayableClip(): PlayableClip {
 export interface FakeProbeStream {
   index: number;
   track: 'video' | 'audio' | 'subtitle';
+  /** The file's title of the track: in the master's `NAME` only, as Rivulet Engine has it. */
+  masterName?: string;
   codec: string;
   width?: number;
   height?: number;
@@ -809,7 +811,7 @@ export class FakeEngine {
     const lines = ['#EXTM3U', '#EXT-X-VERSION:4'];
     subs.forEach((s, k) => {
       lines.push(
-        `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",LANGUAGE="${s.lang ?? 'und'}",NAME="${s.lang ?? 'und'}",DEFAULT=${k === 0 ? 'YES' : 'NO'},AUTOSELECT=YES,FORCED=NO,URI="sub${String(k)}.m3u8"`,
+        `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",LANGUAGE="${s.lang ?? 'und'}",NAME="${s.masterName ?? s.lang ?? `Subtitle ${String(k + 1)}`}",DEFAULT=${k === 0 ? 'YES' : 'NO'},AUTOSELECT=YES,FORCED=NO,URI="sub${String(k)}.m3u8"`,
       );
     });
     const subsAttr = subs.length > 0 ? ',SUBTITLES="subs"' : '';

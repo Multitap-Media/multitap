@@ -882,6 +882,28 @@
             "description": "When the engine last answered a health check; null if never. Read-only.",
             "example": "2026-09-30T20:00:00.000Z"
           },
+          "load": {
+            "type": "object",
+            "properties": {
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sessions",
+              "limit"
+            ],
+            "description": "How many sessions count against the engine's concurrency now, and how many it takes: `capabilities.liveConcurrency`, or for kind `stremio` its own setting where that is lower. Only an engine of that kind refuses one more. From memory: 0 right after Multitap starts. Read-only.",
+            "example": {
+              "sessions": 1,
+              "limit": 2
+            }
+          },
           "proxyPasswordSet": {
             "type": "boolean",
             "description": "Multitap holds a proxy password for this engine (`proxyPassword` on PUT). The password itself is never returned. Read-only."
@@ -1020,6 +1042,26 @@
         "required": [
           "status"
         ]
+      },
+      "ImageSubtitle": {
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "description": "As the file tags it (usually ISO 639-2); absent when untagged.",
+            "example": "eng"
+          },
+          "codec": {
+            "type": "string",
+            "description": "Source codec.",
+            "example": "eac3"
+          },
+          "title": {
+            "type": "string",
+            "description": "The file's own name for the track, where the engine says it: often what sets two tracks of one language apart.",
+            "example": "Commentary"
+          }
+        }
       },
       "ItemFlags": {
         "type": "array",
@@ -1732,6 +1774,11 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "description": "Audio only: bits per second, where the file says so."
+          },
+          "title": {
+            "type": "string",
+            "description": "The file's own name for the track, where the engine says it: often what sets two tracks of one language apart.",
+            "example": "Commentary"
           },
           "default": {
             "type": "boolean",
@@ -2609,6 +2656,65 @@
             "description": "The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.",
             "example": "Movie.2026.1080p.WEB-DL.mkv"
           },
+          "chosenSource": {
+            "type": "object",
+            "properties": {
+              "addonId": {
+                "type": "string"
+              },
+              "addonName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "torrent",
+                  "http",
+                  "youtube",
+                  "live",
+                  "external",
+                  "engine-local"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The stream's short label, as the addon gave it."
+              },
+              "title": {
+                "type": "string",
+                "description": "The stream's description, as the addon gave it."
+              },
+              "parsed": {
+                "$ref": "#/components/schemas/ParsedSource"
+              },
+              "local": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "As `SourceCandidate.local`."
+              }
+            },
+            "required": [
+              "addonId",
+              "addonName",
+              "kind",
+              "name",
+              "title",
+              "parsed"
+            ],
+            "description": "The playing source as its addon listed it, set with `chosen`, for a picked source as well as an auto-selected one: the addon, and the size and debrid cache state where it says them. Like `fileName`, only for whoever may see the sources."
+          },
+          "notRemuxed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the video is transcoded although the request had a `player` (`delivery: 'auto'`), set with `chosen`; or why a picked source failed with `delivery-unavailable`. Absent otherwise.",
+            "example": [
+              "hdr"
+            ]
+          },
           "tracks": {
             "type": "object",
             "properties": {
@@ -2624,7 +2730,14 @@
                 "items": {
                   "$ref": "#/components/schemas/MediaTrack"
                 },
-                "description": "Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles (PGS, VobSub) are not offered and not listed."
+                "description": "Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles are in `imageSubtitles`."
+              },
+              "imageSubtitles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ImageSubtitle"
+                },
+                "description": "The subtitles in the file that are pictures (PGS, VobSub, DVB) and so are not offered: a client can say why a language is missing. Absent when there are none."
               }
             },
             "required": [

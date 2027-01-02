@@ -58,8 +58,8 @@ export interface RemuxRequest {
   videoCodecs: readonly RemuxVideoCodec[];
   /** Audio becomes AAC with at most this many channels. */
   maxAudioChannels: number;
-  /** Whether the player takes the source as it is. */
-  accepts: (source: SourceFacts) => boolean;
+  /** What keeps the player from taking the source as it is; empty when nothing does. */
+  blockers: (source: SourceFacts) => readonly string[];
 }
 
 export interface PrepareRequest {
@@ -159,7 +159,13 @@ export type PrepareResult =
       /** The video is copied, as {@link PrepareRequest.remux} asked. */
       remux?: boolean;
     }
-  | { ok: false; reason: UnplayableEngineReason; retryable: boolean };
+  | {
+      ok: false;
+      reason: UnplayableEngineReason;
+      retryable: boolean;
+      /** With `delivery-unavailable`: why the video can't be copied (`NotRemuxedSchema`). */
+      notRemuxed?: readonly string[];
+    };
 
 /** What the engine said about a session's preparation job (okf:architecture/engine-prepare-ahead). */
 export type EnginePrepareResult =
@@ -172,6 +178,12 @@ export type EnginePrepareResult =
   | { kind: 'no-duration' }
   /** The prepared session wouldn't fit the engine's segment cache cap. */
   | { kind: 'too-large' };
+
+/** An engine's hard limit of sessions, and how many it has. */
+export interface EngineSlots {
+  sessions: number;
+  limit: number;
+}
 
 export interface FetchMediaOptions {
   /** For a live segment. */
@@ -186,6 +198,12 @@ export interface EngineModule {
    * programming or database errors.
    */
   prepare(request: PrepareRequest): Promise<PrepareResult>;
+
+  /**
+   * How many sessions the engine plays and how many it takes, where it has a
+   * hard limit that the module keeps. Optional: the others count by load.
+   */
+  slots?(engineId: string): EngineSlots | undefined;
 
   /** The latest known status (phases, peers and speed from stats, probe info). */
   status(handle: EngineHandle): EngineStatus;
