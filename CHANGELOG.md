@@ -27,6 +27,15 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+- **Everyone who watches a remux session shares one session on Stremio's
+  server,** and so one reading of the source and one of the engine's
+  `liveConcurrency`. Until now each viewer took one. Multitap keeps the last
+  segments of each session in memory for it: `MULTITAP_REMUX_CACHE_BYTES`,
+  256 MiB per session by default. Viewers far apart in a film slow each other
+  down. To let viewers of one session choose different audio or subtitle tracks
+  without delays, raise `transcodeTrackConcurrency` on the server
+  (`docs/stremio-engine.md`).
+
 ## 0.3.0 (2027-01-01)
 
 ### Breaking changes

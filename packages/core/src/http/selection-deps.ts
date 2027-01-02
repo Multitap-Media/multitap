@@ -155,6 +155,7 @@ export function sessionService(deps: AppDeps): SessionService {
             logger: deps.logger,
             clock: deps.clock,
             ids,
+            cacheBytes: deps.config.engines.remuxCacheBytes,
             privateHosts: deps.addons.guard,
           }),
         },

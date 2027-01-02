@@ -30,6 +30,8 @@ export interface StremioSettings {
   version?: string;
   /** Sessions it keeps at once; one more ends the least recent, without an error. */
   transcodeConcurrency: number;
+  /** Tracks of one kind a session works on at once; asking for one more cancels the least recent. */
+  transcodeTrackConcurrency: number;
 }
 
 /** What selects a session's output. The server needs it on every request: it forgets idle sessions. */
@@ -75,6 +77,7 @@ const SettingsSchema = z.looseObject({
   values: z.looseObject({
     serverVersion: z.string().optional().catch(undefined),
     transcodeConcurrency: z.number().int().positive().catch(1),
+    transcodeTrackConcurrency: z.number().int().positive().catch(1),
   }),
 });
 
@@ -192,10 +195,9 @@ export function createStremioClient(options: ServerGoClientOptions): StremioClie
       if (!parsed.success) {
         throw new ServerGoError('settings', 'unexpected settings shape', res.status);
       }
-      const { serverVersion, transcodeConcurrency } = parsed.data.values;
-      return serverVersion === undefined
-        ? { transcodeConcurrency }
-        : { version: serverVersion, transcodeConcurrency };
+      const { serverVersion, transcodeConcurrency, transcodeTrackConcurrency } = parsed.data.values;
+      const limits = { transcodeConcurrency, transcodeTrackConcurrency };
+      return serverVersion === undefined ? limits : { version: serverVersion, ...limits };
     },
 
     async probe(mediaURL, signal) {

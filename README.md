@@ -260,17 +260,18 @@ curl -X PUT localhost:8080/v1/admin/engines/copier -H "Authorization: Bearer $AD
   refuses sources on private hosts, but can't see where a redirect leads.
 - **Don't keep its console output:** it prints every source URL, debrid links
   included.
-- **`liveConcurrency`** is how many viewers it remuxes for at once. Its own
+- **`liveConcurrency`** is how many sessions it remuxes at once. Its own
   setting is 1, and one more would end another: raise `transcodeConcurrency`
   first (`POST /settings` on the server), then this.
 - **The address's port must be the one it listens on,** as for the first engine.
   It has no setting for it and wants 11470, as Rivulet Engine does; on Windows
   the two can end up sharing it. The guide gives it its own.
 
-Each viewer of a session takes one of those sessions on the engine, so
-`liveConcurrency` is the number of people who can watch copied films at once. For
-several people, send a `player` that all their players match, or leave it out for
-a transcode. With
+Everyone who watches a session shares one on the engine, and one reading of the
+source. Multitap keeps the last segments in memory for that
+(`MULTITAP_REMUX_CACHE_BYTES`), which suits people who watch together; far apart
+in the film they slow each other down. For several people, send a `player` that
+all their players match, or leave it out for a transcode. With
 `delivery: 'remux'`, what can't be copied fails with `delivery-unavailable`.
 ([The design](knowledge/architecture/remux-engine.md).)
 
@@ -589,6 +590,7 @@ Sessions, media and engines:
 | `MULTITAP_AUTO_SELECT_ATTEMPT_TIMEOUT_MS` | 45000 | Auto-select: a candidate not ready by then is abandoned (its engine calls aborted) and the next one tried; `0` = no limit, else at least 5000. A picked source keeps the engine timeouts |
 | `MULTITAP_ENGINE_ADMISSION` | `warn` | A new session on an engine whose resolving and playing sessions already reach its `liveConcurrency`: `off`, `warn` (log a warning, go ahead) or `reject` (`503` with `Retry-After`) |
 | `MULTITAP_ENGINE_LOAD_WINDOW_MS` | 60000 | A ready session counts as playing for this long after its last segment request (engine load, the `multitap_engine_load_sessions` gauge) |
+| `MULTITAP_REMUX_CACHE_BYTES` | 256 MiB | The most segment bytes a remux session keeps in memory, so that its viewers share one session on the engine; `0` keeps none. Each session playing a remux can take this much |
 | `MULTITAP_ENGINE_HEALTH_INTERVAL_MS` / `_TIMEOUT_MS` / `_MAX_BACKOFF_MS` | 30000 / 5000 / 60000 | Engine health checks: interval while online, timeout, longest backoff while offline (also caps the retry of failed engine deletes). An offline engine that answers any request, or that a new session would use, is re-checked at once (at most every 5 s) |
 | `MULTITAP_ENGINE_CONNECT_TIMEOUT_MS` | 3000 | Connect timeout (TCP and TLS) of engine requests, 100–60000: a stopped engine host that drops connections fails fast (`engine-offline`) instead of after 10 s. The per-call timeouts below still apply |
 | `MULTITAP_ENGINE_SESSION_TTL_MS` | unset | Per-session engine `ttl` sent to engines with `sessionOverrides`, a safety net for sessions Multitap never manages to delete (e.g. `172800000`, 48 h). 60 s–30 d and at least `MULTITAP_RETENTION_IDLE_MS`; unset sends none. Failed engine deletes are retried by the retention sweep either way |

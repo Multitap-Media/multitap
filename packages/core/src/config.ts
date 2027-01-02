@@ -186,6 +186,8 @@ export interface Config {
     admission: EngineAdmission;
     /** A ready session counts toward its engine's load while it had a segment request this recently (default 60 s). */
     loadWindowMs: number;
+    /** The most segment bytes a remux session keeps in memory (okf:architecture/remux-engine). */
+    remuxCacheBytes: number;
     timeoutsMs: {
       /** stats, delete, metrics, capability probes (default 10 s). */
       control: number;
@@ -626,6 +628,10 @@ const EnvSchema = z.object({
     blankAsUnset,
     durationMs(1_000, HOUR).default(200_000),
   ),
+  MULTITAP_REMUX_CACHE_BYTES: z.preprocess(
+    blankAsUnset,
+    count(0, 16 * 1024 * 1024 * 1024).default(256 * 1024 * 1024),
+  ),
   MULTITAP_EVENTS_REPLAY_SIZE: z.preprocess(blankAsUnset, count(0, 100_000).default(1_000)),
   MULTITAP_EVENTS_HEARTBEAT_MS: z.preprocess(
     blankAsUnset,
@@ -849,6 +855,7 @@ export function loadConfig(
       sessionTtlMs: e.MULTITAP_ENGINE_SESSION_TTL_MS ?? null,
       admission: e.MULTITAP_ENGINE_ADMISSION,
       loadWindowMs: e.MULTITAP_ENGINE_LOAD_WINDOW_MS,
+      remuxCacheBytes: e.MULTITAP_REMUX_CACHE_BYTES,
       timeoutsMs: {
         control: e.MULTITAP_ENGINE_TIMEOUT_CONTROL_MS,
         prepare: e.MULTITAP_ENGINE_TIMEOUT_PREPARE_MS,
