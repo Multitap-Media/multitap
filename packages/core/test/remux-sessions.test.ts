@@ -101,10 +101,10 @@ describe('a remux session', () => {
       media: {
         audio: [
           { codec: 'ac3', channels: 6, language: 'eng' },
-          { codec: 'aac', channels: 2, language: 'ita' },
+          { codec: 'aac', channels: 2, language: 'ita', title: 'Commentary' },
         ],
         subtitles: [
-          { codec: 'hdmv_pgs_subtitle', language: 'eng' },
+          { codec: 'hdmv_pgs_subtitle', language: 'eng', title: 'Full' },
           { codec: 'subrip', language: 'ita' },
         ],
       },
@@ -119,9 +119,10 @@ describe('a remux session', () => {
       tracks: {
         audio: [
           { index: 0, codec: 'ac3', channels: 6, lang: 'eng', default: true },
-          { index: 1, codec: 'aac', channels: 2, lang: 'ita', default: false },
+          { index: 1, codec: 'aac', channels: 2, lang: 'ita', title: 'Commentary', default: false },
         ],
         subtitles: [{ index: 0, codec: 'subrip', lang: 'ita' }],
+        imageSubtitles: [{ codec: 'hdmv_pgs_subtitle', lang: 'eng', title: 'Full' }],
       },
       media: {
         container: 'mkv',
@@ -131,6 +132,7 @@ describe('a remux session', () => {
       progress: { phase: 'ready' },
     });
     expect(session.quality).toBeUndefined();
+    expect(session).not.toHaveProperty('notRemuxed');
     expect(r.fake.requests).toEqual([]);
     // Without `player`: H.264 only, and stereo.
     const made = new URL(copier.requestsTo('init.mp4')[0] ?? '', 'http://x').searchParams;
@@ -212,29 +214,56 @@ describe('a remux session', () => {
 });
 
 describe('what is never transcoded instead', () => {
-  const refused: [string, Partial<FakeMedia>, Partial<CreateSession>?][] = [
-    ['a container without an index', { formatName: 'mpegts', keyframes: [], segments: undefined }],
-    ['keyframes too far apart', { keyframes: [0, 13, 20] }],
-    ['a codec the player doesn’t take', { video: { codec: 'hevc', height: 1080 } }],
+  const refused: [string, string[], Partial<FakeMedia>, Partial<CreateSession>?][] = [
+    [
+      'a container without an index',
+      ['no-keyframe-index'],
+      { formatName: 'mpegts', keyframes: [], segments: undefined },
+    ],
+    ['keyframes too far apart', ['keyframe-gap'], { keyframes: [0, 13, 20] }],
+    [
+      'a codec the player doesn’t take',
+      ['video-codec'],
+      { video: { codec: 'hevc', height: 1080 } },
+    ],
     [
       'a codec a remux can’t carry',
+      ['video-codec'],
       { video: { codec: 'mpeg2video', height: 480 } },
       { player: { ...IPHONE, video: [...IPHONE.video, { codec: 'mpeg2' }] } },
     ],
-    ['10-bit H.264', { video: { codec: 'h264', height: 1080, config: [avcC(110)] } }],
-    ['a picture over `quality`', {}, { quality: { maxHeight: 720 } }],
-    ['a bitrate over the player’s', {}, { player: { ...IPHONE, maxBitrate: 1_000_000 } }],
+    [
+      '10-bit H.264',
+      ['bit-depth', 'hdr-unknown'],
+      { video: { codec: 'h264', height: 1080, config: [avcC(110)] } },
+    ],
+    ['a picture over `quality`', ['quality'], {}, { quality: { maxHeight: 720 } }],
+    [
+      'a bitrate over the player’s',
+      ['bitrate'],
+      {},
+      { player: { ...IPHONE, maxBitrate: 1_000_000 } },
+    ],
     [
       'Dolby Vision or HLG on a player with HDR10 only',
+      ['hdr'],
       { video: { codec: 'hevc', height: 2160, config: [hvcC(), colr(18)] } },
       { player: IPHONE },
     ],
-    ['a taller picture than the engine may play', { video: { codec: 'h264', height: 4320 } }],
+    [
+      'a taller picture than the engine may play',
+      ['engine-height'],
+      { video: { codec: 'h264', height: 4320 } },
+    ],
   ];
-  it.each(refused)('%s', async (_name, media, extra) => {
-    const { copier, create } = await setup({ media });
+  it.each(refused)('%s', async (_name, notRemuxed, media, extra) => {
+    const { r, copier, create } = await setup({ media });
     const session = await create(film(), extra);
-    expect(session).toMatchObject({ status: 'failed', failureReason: 'delivery-unavailable' });
+    const failure = { failureReason: 'delivery-unavailable', notRemuxed };
+    expect(session).toMatchObject({ status: 'failed', ...failure });
+    expect(r.events.filter((e) => e.type === 'session.failed')).toMatchObject([
+      { data: { sessionId: session.id, notRemuxed } },
+    ]);
     expect(copier.alive).toEqual([]);
   });
 
@@ -327,7 +356,7 @@ describe('sources', () => {
       stream: film(),
       mode: 'play',
       minDurationSec: 1_000,
-      remux: { videoCodecs: ['h264'], maxAudioChannels: 2, accepts: () => true },
+      remux: { videoCodecs: ['h264'], maxAudioChannels: 2, blockers: () => [] },
     });
     expect(result).toMatchObject({ ok: false, reason: 'too-short' });
     expect(r.log.text()).not.toContain('media.example');
@@ -519,7 +548,7 @@ describe('a session that goes on', () => {
         sessionKey: 'k',
         stream: film(),
         mode: 'play',
-        remux: { videoCodecs: ['h264'], maxAudioChannels: 2, accepts: () => true },
+        remux: { videoCodecs: ['h264'], maxAudioChannels: 2, blockers: () => [] },
       });
     const [one, two] = [await prepare(), await prepare()];
     await r.settle();
@@ -623,25 +652,32 @@ describe('`auto` with a player', () => {
   });
 
   it.each([
-    ['without a player', { delivery: 'auto' }],
-    ['when a transcode is asked for', { delivery: 'transcode', player: IPHONE }],
-    ['in mode `full`', { ...auto, mode: 'full' }],
-    ['on a named engine that only transcodes', { ...auto, engine: 'home' }],
+    ['without a player', { delivery: 'auto' }, undefined],
+    ['when a transcode is asked for', { delivery: 'transcode', player: IPHONE }, undefined],
+    ['in mode `full`', { ...auto, mode: 'full' }, ['mode']],
+    ['on a named engine that only transcodes', { ...auto, engine: 'home' }, ['no-engine']],
     [
       'for a player without a codec to copy',
       { ...auto, player: { ...IPHONE, video: [{ codec: 'vp8' }] } },
+      ['video-codec'],
     ],
-  ] as [string, Partial<CreateSession>][])('never asks that engine %s', async (_name, extra) => {
-    const { copier, create } = await setup({ fake: { supportsPrepare: true } });
-    expect(await create(film(), extra)).toMatchObject({ engineId: 'home', delivery: 'transcode' });
-    expect(copier.requests).toEqual([]);
-  });
+  ] as [string, Partial<CreateSession>, string[] | undefined][])(
+    'never asks that engine %s',
+    async (_name, extra, why) => {
+      const { copier, create } = await setup({ fake: { supportsPrepare: true } });
+      const session = await create(film(), extra);
+      expect(session).toMatchObject({ engineId: 'home', delivery: 'transcode' });
+      expect(session.notRemuxed).toEqual(why);
+      expect(copier.requests).toEqual([]);
+    },
+  );
 
   it('asks no second engine about a source its name rules out', async () => {
     const { copier, create } = await setup();
     const named = (title: string) => ({ url: FILM, name: 'Fake', title }) as Stream;
     const session = await create(named('Film.2026.1080p.AV1.mkv'), auto);
     expect(session).toMatchObject({ status: 'ready', delivery: 'transcode' });
+    expect(session.notRemuxed).toEqual(['video-codec']);
     expect(copier.requests).toEqual([]);
     expect((await create(named('Film.2026.1080p.x265.mkv'), auto)).delivery).toBe('remux');
   });
@@ -654,6 +690,7 @@ describe('`auto` with a player', () => {
       engineId: 'home',
       delivery: 'transcode',
       quality: { maxHeight: 1080 },
+      notRemuxed: ['keyframe-gap'],
     });
     expect(copier.alive).toEqual([]);
     expect(JSON.stringify(r.events)).not.toContain('"failed"');
@@ -661,18 +698,19 @@ describe('`auto` with a player', () => {
   });
 
   it.each([
-    ['full', (c: FakeStremio) => (c.transcodeConcurrency = 1)],
-    ['gone', (c: FakeStremio) => (c.online = false)],
-    ['too old', (c: FakeStremio) => (c.version = '4.22.5')],
+    ['full', 'engine-busy', (c: FakeStremio) => (c.transcodeConcurrency = 1)],
+    ['gone', 'engine-offline', (c: FakeStremio) => (c.online = false)],
+    ['too old', 'engine-version', (c: FakeStremio) => (c.version = '4.22.5')],
     [
       'at a loss for the source',
+      'probe-failed',
       (c: FakeStremio) => {
         c.media.clear();
       },
     ],
-  ] as [string, (c: FakeStremio) => void][])(
+  ] as [string, string, (c: FakeStremio) => void][])(
     'transcodes when that engine is %s',
-    async (why, change) => {
+    async (why, reason, change) => {
       const { copier, create } = await setup();
       if (why === 'full') await create(film());
       change(copier);
@@ -680,6 +718,7 @@ describe('`auto` with a player', () => {
         status: 'ready',
         engineId: 'home',
         delivery: 'transcode',
+        notRemuxed: [reason],
       });
     },
   );
@@ -725,6 +764,7 @@ describe('`auto` with a player', () => {
     expect(await r.service.get(session.id)).toMatchObject({
       status: 'ready',
       delivery: 'transcode',
+      notRemuxed: ['attempt-timeout'],
     });
   });
 
@@ -856,6 +896,26 @@ describe('the API', () => {
     expect(made.status).toBe(201);
     expect(await made.json()).toMatchObject({ kind: 'stremio', deliveries: ['remux'] });
     expect((await put({ ...input, kind: 'stremio', deliveries: ['transcode'] })).status).toBe(400);
+  });
+
+  it('an engine says how many sessions it has and takes', async () => {
+    const { r, create } = await setup();
+    const loads = async () => {
+      const headers = bearer(await r.keyFor('admin'));
+      const res = await r.app.request('/v1/admin/engines', { headers });
+      const engines = (await res.json()) as { id: string; load: object }[];
+      return Object.fromEntries(engines.map(({ id, load }) => [id, load]));
+    };
+    const limit = HOME_ENGINE.capabilities.liveConcurrency;
+    expect((await loads()).copier).toEqual({ sessions: 0, limit });
+    const session = await create(film());
+    // Its own setting is lower.
+    expect(await loads()).toEqual({
+      home: { sessions: 0, limit },
+      copier: { sessions: 1, limit: 1 },
+    });
+    await r.service.release(session.id, 'request');
+    expect((await loads()).copier).toEqual({ sessions: 0, limit: 1 });
   });
 
   it('an engine that becomes another kind is asked as that kind', async () => {

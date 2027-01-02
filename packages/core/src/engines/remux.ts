@@ -4,6 +4,7 @@
  * playlists a player gets. The engine calls are in stremio-module.ts.
  */
 import type { MediaTrack, SessionTracks } from '@multitap/api';
+import { IMAGE_SUBTITLES, imageSubtitlesOf, trackTitle } from './tracks.ts';
 
 /** Codecs Stremio's server can copy into fMP4 segments. */
 export const REMUX_VIDEO_CODECS = ['h264', 'hevc', 'vp9', 'av1'] as const;
@@ -111,14 +112,6 @@ export interface RemuxSession {
   subtitles: RemuxRendition[];
 }
 
-/** Subtitles the server leaves out: pictures, not text. */
-const IMAGE_SUBTITLES: ReadonlySet<string> = new Set([
-  'dvb_subtitle',
-  'dvd_subtitle',
-  'hdmv_pgs_subtitle',
-  'xsub',
-]);
-
 /** Safe inside a quoted playlist attribute, which has no escapes. */
 const attribute = (text: string) =>
   text
@@ -154,11 +147,14 @@ export function remuxTracksOf(probe: StremioProbe): SessionTracks {
     if (s.lang !== undefined) out.lang = s.lang;
     if (s.codec !== '') out.codec = s.codec;
     if (s.channels !== undefined) out.channels = s.channels;
+    const title = trackTitle(s.title);
+    if (title !== undefined) out.title = title;
     return out;
   };
   return {
     audio: offered(probe, 'audio').map(track),
     subtitles: offered(probe, 'subtitle').map(track),
+    ...imageSubtitlesOf(probe.streams),
   };
 }
 

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { AddonStatusSchema } from './browse.ts';
 import {
   EngineStatusSchema,
+  NotRemuxedSchema,
   PLAYBACK_SESSION_STATUSES,
   PlaybackSessionSchema,
   RELEASE_REASONS,
@@ -76,6 +77,9 @@ export const SessionFailedEventSchema = event(
     reason: z.string().meta({ description: 'As `PlaybackSession.failureReason`.' }),
     attempts: z.number().int().nonnegative().optional().meta({
       description: 'Auto-select: candidates tried.',
+    }),
+    notRemuxed: NotRemuxedSchema.optional().meta({
+      description: 'As `PlaybackSession.notRemuxed`.',
     }),
   }),
 ).meta({ id: 'SessionFailedEvent' });

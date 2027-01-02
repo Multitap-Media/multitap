@@ -87,7 +87,7 @@ export interface FakeMedia {
   formatName: string;
   video: { codec: string; height: number; isHdr?: boolean; config?: Buffer[] };
   audio: { codec: string; channels: number; language?: string; title?: string }[];
-  subtitles: { codec: string; language?: string }[];
+  subtitles: { codec: string; language?: string; title?: string }[];
   /** Seconds; none for a container without an index. */
   keyframes: number[];
   /** The segments of a copy, seconds; absent: it is transcoded. */

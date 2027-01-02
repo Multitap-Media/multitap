@@ -54,6 +54,8 @@ export interface ProbeStream {
   width?: number;
   height?: number;
   lang?: string;
+  /** The file's name for the track. Rivulet Engine's probe leaves it out so far. */
+  title?: string;
   default?: boolean;
   /** Audio only. */
   channels?: number;

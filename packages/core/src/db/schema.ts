@@ -65,6 +65,8 @@ export const PLAYBACK_SESSION_PUBLIC_COLUMNS = [
   'tracks_json',
   'media_json',
   'file_name',
+  'chosen_source_json',
+  'not_remuxed_json',
   'audio_track',
   'binge_group',
   'profile_id',
@@ -211,6 +213,10 @@ export interface PlaybackSessionsTable {
   media_json: string | null;
   /** The playing source's file name, from its addon (migration 0017). Never a URL or a path. */
   file_name: string | null;
+  /** JSON `ChosenSource`: how the playing source's addon listed it. */
+  chosen_source_json: string | null;
+  /** JSON string array: why the video isn't copied (`NotRemuxedSchema`). */
+  not_remuxed_json: string | null;
   /** Index into the tracks' `audio` to start with (the request's audio language), once ready. */
   audio_track: number | null;
   /** The playing source's `behaviorHints.bingeGroup`, once ready. */

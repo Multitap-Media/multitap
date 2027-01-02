@@ -17,7 +17,9 @@ import {
   HIGH_RES_POLICIES,
   LanguageCodeSchema,
   MAX_BINGE_GROUP_LENGTH,
+  ParsedSourceSchema,
   PreferredLanguagesSchema,
+  SOURCE_KINDS,
   SourceCandidateSchema,
 } from './selection.ts';
 
@@ -219,10 +221,23 @@ export const MediaTrackSchema = z
     bitrate: z.number().int().positive().optional().meta({
       description: 'Audio only: bits per second, where the file says so.',
     }),
+    title: z.string().optional().meta({
+      description:
+        "The file's own name for the track, where the engine says it: often what sets two tracks of one language apart.",
+      example: 'Commentary',
+    }),
     default: z.boolean().meta({ description: 'The file marks this track as default.' }),
   })
   .meta({ id: 'MediaTrack' });
 export type MediaTrack = z.infer<typeof MediaTrackSchema>;
+
+/** Subtitles that are pictures, which no engine turns into text. */
+export const ImageSubtitleSchema = MediaTrackSchema.pick({
+  lang: true,
+  codec: true,
+  title: true,
+}).meta({ id: 'ImageSubtitle' });
+export type ImageSubtitle = z.infer<typeof ImageSubtitleSchema>;
 
 /** The tracks a session's master playlist offers, from the engine's probe of the source. */
 export const SessionTracksSchema = z
@@ -233,11 +248,40 @@ export const SessionTracksSchema = z
     }),
     subtitles: z.array(MediaTrackSchema).meta({
       description:
-        'Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles (PGS, VobSub) are not offered and not listed.',
+        'Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles are in `imageSubtitles`.',
+    }),
+    imageSubtitles: z.array(ImageSubtitleSchema).optional().meta({
+      description:
+        'The subtitles in the file that are pictures (PGS, VobSub, DVB) and so are not offered: a client can say why a language is missing. Absent when there are none.',
     }),
   })
   .meta({ id: 'SessionTracks' });
 export type SessionTracks = z.infer<typeof SessionTracksSchema>;
+
+/** What the source list said of the source that plays, whoever picked it. Never a URL. */
+export const ChosenSourceSchema = z
+  .object({
+    addonId: z.string(),
+    addonName: z.string(),
+    kind: z.enum(SOURCE_KINDS),
+    name: z.string().meta({ description: "The stream's short label, as the addon gave it." }),
+    title: z.string().meta({ description: "The stream's description, as the addon gave it." }),
+    parsed: ParsedSourceSchema,
+    local: z.literal(true).optional().meta({ description: 'As `SourceCandidate.local`.' }),
+  })
+  .meta({ id: 'ChosenSource' });
+export type ChosenSource = z.infer<typeof ChosenSourceSchema>;
+
+/** Why a video wasn't copied. Strings, as `failureReason` is: reasons are added without a break. */
+export const NotRemuxedSchema = z.array(z.string()).meta({
+  id: 'NotRemuxed',
+  description:
+    'Coarse reasons why the video is not sent as it is. More may be added; treat an unknown one as "not possible". ' +
+    "The player or the request: `video-codec`, `video-profile`, `height`, `bit-depth`, `frame-rate`, `hdr`, `hdr-unknown` (it may be HDR, which the player lacks), `audio-codec`, `bitrate` (over `player.maxBitrate`, or unknown against it), `quality` (over the request's), `mode` (`full` always transcodes). " +
+    'The file: `container`, `no-keyframe-index`, `keyframe-gap`, `close-keyframes`, `not-copied` (the engine would have transcoded it). ' +
+    'The engine: `no-engine` (none that may play it can remux), `engine-height` (over its `liveMaxHeight`), `engine-version` (too old), `engine-busy` (it remuxes as many sessions as it can), `attempt-timeout`, or any engine reason of `failureReason`.',
+  example: ['hdr'],
+});
 
 // ---- PlaybackSession -------------------------------------------------------------
 
@@ -272,6 +316,14 @@ export const PlaybackSessionSchema = z
       description:
         "The playing source's file name as its addon gave it, without any path, set with `chosen`. Absent when the addon gives none. It names the release: show it only to whoever may see the sources.",
       example: 'Movie.2026.1080p.WEB-DL.mkv',
+    }),
+    chosenSource: ChosenSourceSchema.optional().meta({
+      description:
+        'The playing source as its addon listed it, set with `chosen`, for a picked source as well as an auto-selected one: the addon, and the size and debrid cache state where it says them. Like `fileName`, only for whoever may see the sources.',
+    }),
+    notRemuxed: NotRemuxedSchema.optional().meta({
+      description:
+        "Why the video is transcoded although the request had a `player` (`delivery: 'auto'`), set with `chosen`; or why a picked source failed with `delivery-unavailable`. Absent otherwise.",
     }),
     tracks: SessionTracksSchema.optional().meta({
       description: 'The audio and subtitle tracks of the playing source, once `ready`.',

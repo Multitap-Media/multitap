@@ -258,6 +258,7 @@ export async function startSourceList(
           }),
           requiresEngine: made.candidate.requiresEngine,
           ...(c.flags === undefined ? {} : { flags: c.flags }),
+          ...(c.local === undefined ? {} : { local: c.local }),
         });
       }
       return c.key === lastSource ? { ...c, lastUsed: true } : c;

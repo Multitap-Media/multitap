@@ -90,7 +90,7 @@ GET    /healthz                                                  liveness + data
 The admin routes built so far: `/v1/admin/addons` (list, add, reorder,
 refresh, patch (`enabled`, `local`), delete, and `POST /preview`: fetch and validate a manifest URL
 by the install rules and return the `Addon` view without storing it, with an
-empty `id` unless that URL is installed; the URL is never logged or returned), `/v1/admin/engines` (list, get, `PUT`, delete),
+empty `id` unless that URL is installed; the URL is never logged or returned), `/v1/admin/engines` (list, get, `PUT`, delete; each with its `load`: sessions that count against its concurrency, and how many it takes),
 `/v1/admin/api-keys` (list, create, revoke), `/v1/admin/ranking` and
 `/v1/admin/backups` (create, list, download, delete). An admin
 view of sessions and prepare jobs isn't built yet.

@@ -1,5 +1,10 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
-import { ENGINE_ID_PATTERN, EngineDescriptorSchema, EngineInputSchema } from '@multitap/api';
+import {
+  ENGINE_ID_PATTERN,
+  EngineDescriptorSchema,
+  EngineInputSchema,
+  type EngineDescriptor,
+} from '@multitap/api';
 import { deleteEngine, getEngineView, listEngineViews, putEngine } from '../../engines/index.ts';
 import { KIND_DELIVERIES } from '../../engines/kinds.ts';
 import { authResponses, BEARER_SECURITY, validationResponse } from '../openapi.ts';
@@ -87,15 +92,18 @@ const deleteRoute = createRoute({
 
 /** `/v1/admin/engines`. The caller mounts the admin-scope middleware. */
 export function registerEngineRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
+  const withLoad = (engine: EngineDescriptor): EngineDescriptor =>
+    deps.sessions === undefined ? engine : { ...engine, load: deps.sessions.loadOf(engine) };
+
   app.openapi(listRoute, async (c) =>
-    c.json(await listEngineViews(deps.db, deps.engineHealth), 200),
+    c.json((await listEngineViews(deps.db, deps.engineHealth)).map(withLoad), 200),
   );
 
   app.openapi(getRoute, async (c) => {
     const { id } = c.req.valid('param');
     const engine = await getEngineView(deps.db, id, deps.engineHealth);
     if (engine === undefined) throw new ProblemError(404, 'No engine with this id.');
-    return c.json(engine, 200);
+    return c.json(withLoad(engine), 200);
   });
 
   app.openapi(putRoute, async (c) => {
@@ -124,7 +132,7 @@ export function registerEngineRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): v
       { engineId: id, created, proxyPasswordChange: proxyPassword, by: c.get('apiKey').id },
       created ? 'engine created' : 'engine replaced',
     );
-    return created ? c.json(engine, 201) : c.json(engine, 200);
+    return created ? c.json(withLoad(engine), 201) : c.json(withLoad(engine), 200);
   });
 
   app.openapi(deleteRoute, async (c) => {

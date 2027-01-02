@@ -297,6 +297,26 @@ describe('0018_media_dolby_vision', () => {
   });
 });
 
+describe('0020_session_source_details', () => {
+  it('can be undone and made again', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    const columns = async () =>
+      (await sql<{ name: string }>`PRAGMA table_info(playback_sessions)`.execute(db)).rows.map(
+        ({ name }) => name,
+      );
+    const added = ['chosen_source_json', 'not_remuxed_json'];
+    for (const there of [true, false, true]) {
+      const { error } = there
+        ? await migrator.migrateToLatest()
+        : await migrator.migrateTo('0019_addon_local');
+      expect(error).toBeUndefined();
+      const now = await columns();
+      expect(added.map((name) => now.includes(name))).toEqual([there, there]);
+    }
+  });
+});
+
 describe('0019_addon_local', () => {
   it('leaves the addons there are unmarked, and can be undone', async () => {
     const db = fileDb();

@@ -121,6 +121,7 @@ describe('database', () => {
       '0017_session_file_name',
       '0018_media_dolby_vision',
       '0019_addon_local',
+      '0020_session_source_details',
     ]);
 
     expect(await columns(db, 'addons')).toEqual({

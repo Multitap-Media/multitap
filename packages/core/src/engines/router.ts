@@ -8,6 +8,7 @@ import type {
   EngineHandle,
   EngineModule,
   EnginePrepareResult,
+  EngineSlots,
   FetchMediaOptions,
   PrepareRequest,
   PrepareResult,
@@ -59,6 +60,14 @@ export class EngineRouter implements OwnedEngineModule {
   /** Before any other call for the engine (after a restart) no module has a state to report. */
   status(handle: EngineHandle): ReturnType<EngineModule['status']> {
     return this.#module(this.#kinds.get(handle.engineId) ?? 'rivulet').status(handle);
+  }
+
+  slots(engineId: string): EngineSlots | undefined {
+    for (const module of this.#all()) {
+      const slots = module.slots?.(engineId);
+      if (slots !== undefined) return slots;
+    }
+    return undefined;
   }
 
   async release(handle: EngineHandle): Promise<void> {

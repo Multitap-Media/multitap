@@ -1342,6 +1342,17 @@ export interface components {
              * @example 2026-09-30T20:00:00.000Z
              */
             lastSeen?: string | null;
+            /**
+             * @description How many sessions count against the engine's concurrency now, and how many it takes: `capabilities.liveConcurrency`, or for kind `stremio` its own setting where that is lower. Only an engine of that kind refuses one more. From memory: 0 right after Multitap starts. Read-only.
+             * @example {
+             *       "sessions": 1,
+             *       "limit": 2
+             *     }
+             */
+            load?: {
+                sessions: number;
+                limit: number;
+            };
             /** @description Multitap holds a proxy password for this engine (`proxyPassword` on PUT). The password itself is never returned. Read-only. */
             proxyPasswordSet?: boolean;
         };
@@ -1386,6 +1397,23 @@ export interface components {
         Health: {
             /** @enum {string} */
             status: "ok";
+        };
+        ImageSubtitle: {
+            /**
+             * @description As the file tags it (usually ISO 639-2); absent when untagged.
+             * @example eng
+             */
+            lang?: string;
+            /**
+             * @description Source codec.
+             * @example eac3
+             */
+            codec?: string;
+            /**
+             * @description The file's own name for the track, where the engine says it: often what sets two tracks of one language apart.
+             * @example Commentary
+             */
+            title?: string;
         };
         /**
          * @description Present only when flagged. `destructive`: the name or id matches the `safety` ranking settings, so playing it may trigger an action in an addon or debrid account. Auto-select never picks a flagged source; an explicitly picked one still plays.
@@ -1673,6 +1701,11 @@ export interface components {
             profile?: string;
             /** @description Audio only: bits per second, where the file says so. */
             bitrate?: number;
+            /**
+             * @description The file's own name for the track, where the engine says it: often what sets two tracks of one language apart.
+             * @example Commentary
+             */
+            title?: string;
             /** @description The file marks this track as default. */
             default: boolean;
         };
@@ -2056,12 +2089,38 @@ export interface components {
              * @example Movie.2026.1080p.WEB-DL.mkv
              */
             fileName?: string;
+            /** @description The playing source as its addon listed it, set with `chosen`, for a picked source as well as an auto-selected one: the addon, and the size and debrid cache state where it says them. Like `fileName`, only for whoever may see the sources. */
+            chosenSource?: {
+                addonId: string;
+                addonName: string;
+                /** @enum {string} */
+                kind: "torrent" | "http" | "youtube" | "live" | "external" | "engine-local";
+                /** @description The stream's short label, as the addon gave it. */
+                name: string;
+                /** @description The stream's description, as the addon gave it. */
+                title: string;
+                parsed: components["schemas"]["ParsedSource"];
+                /**
+                 * @description As `SourceCandidate.local`.
+                 * @enum {boolean}
+                 */
+                local?: true;
+            };
+            /**
+             * @description Why the video is transcoded although the request had a `player` (`delivery: 'auto'`), set with `chosen`; or why a picked source failed with `delivery-unavailable`. Absent otherwise.
+             * @example [
+             *       "hdr"
+             *     ]
+             */
+            notRemuxed?: string[];
             /** @description The audio and subtitle tracks of the playing source, once `ready`. */
             tracks?: {
                 /** @description Every audio track. With two or more the master has an audio rendition group (one per track, in this order) and the engine starts on the first default-marked one, else the first; with one, a transcode has the audio muxed into the video and there is nothing to select. A `remux` always has the group, and starts on the first track. */
                 audio: components["schemas"]["MediaTrack"][];
-                /** @description Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles (PGS, VobSub) are not offered and not listed. */
+                /** @description Embedded text subtitles, one WebVTT rendition each, in this order. Image subtitles are in `imageSubtitles`. */
                 subtitles: components["schemas"]["MediaTrack"][];
+                /** @description The subtitles in the file that are pictures (PGS, VobSub, DVB) and so are not offered: a client can say why a language is missing. Absent when there are none. */
+                imageSubtitles?: components["schemas"]["ImageSubtitle"][];
             };
             /** @description Index into `tracks.audio` of the track to start with: the first track in the create request's `audioLanguage`, else in its preferred languages (request, else the profile's, else the instance default), default-marked tracks first. Absent with fewer than two audio tracks or no match. The engine can't choose the default audio track, so clients select it (hls.js `audioTrack = audioTrack`). */
             audioTrack?: number;
