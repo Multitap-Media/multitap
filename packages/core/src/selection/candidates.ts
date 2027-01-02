@@ -18,6 +18,8 @@ export interface CandidateAddon {
   name: string;
   /** Set when the addon is an engine's local addon: its streams only play there (okf:architecture/future-remote-engines). */
   engineId?: string | undefined;
+  /** Marked as a provider of local content: its candidates carry `local` (okf:concept/source-ranking). */
+  local?: boolean | undefined;
 }
 
 export interface CandidateOptions {
@@ -150,6 +152,7 @@ export function toCandidate(
     playable: unplayableReason === undefined,
   };
   if (addon.engineId !== undefined) candidate.requiresEngine = addon.engineId;
+  if (addon.local === true) candidate.local = true;
   if (unplayableReason !== undefined) candidate.unplayableReason = unplayableReason;
   const bingeGroup = bingeGroupOf(stream);
   if (bingeGroup !== undefined) candidate.bingeGroup = bingeGroup;

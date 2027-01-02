@@ -110,6 +110,8 @@ export interface AddonsTable {
   /** Secret: manifest URLs embed debrid and other keys (okf:architecture/secrets-policy). Never logged or returned. */
   manifest_url: string;
   enabled: Generated<number>;
+  /** 0/1: a provider of local content (migration 0019). */
+  local: Generated<number>;
   /** Addon order (okf:concept/addon-aggregation); lower first. */
   position: number;
   manifest_json: string;

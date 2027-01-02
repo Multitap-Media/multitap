@@ -200,6 +200,7 @@ describe('/v1/admin/ranking', () => {
     delete preset.lastSource;
     delete preset.debrid;
     delete preset.safety;
+    delete preset.local;
     const put = await call('PUT', admin, preset);
     expect(put.status).toBe(200);
     expect(((await put.json()) as { overrides: unknown }).overrides).toEqual({
@@ -210,6 +211,7 @@ describe('/v1/admin/ranking', () => {
     expect(effective.lastSource).toEqual(DEFAULT_RANKING_SETTINGS.lastSource);
     expect(effective.debrid).toEqual(DEFAULT_RANKING_SETTINGS.debrid);
     expect(effective.safety).toEqual(DEFAULT_RANKING_SETTINGS.safety);
+    expect(effective.local).toEqual(DEFAULT_RANKING_SETTINGS.local);
     // An older group still can't be left out, and the later ones are validated when given.
     const noLanguage: Partial<RankingSettings> = { ...DEFAULT_RANKING_SETTINGS };
     delete noLanguage.language;

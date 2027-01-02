@@ -26,6 +26,7 @@ SourceCandidate {
   parsed: { height?, hdr?: 'hdr10'|'hdr10+'|'dv'|'hlg', dvProfile?, codec?, bitDepth?,
             audio?, sizeBytes?, seeders?, cached?: boolean }
   requiresEngine?: string    // engine affinity (local content, okf:architecture/future-remote-engines)
+  local?: true               // from an addon marked `local` (okf:decision/local-content-by-addon-flag)
   score: number                        // okf:concept/source-ranking
   playable: boolean
   unplayableReason?: 'external' | 'dv5' | 'other-engine' | 'too-high' | 'unsupported'

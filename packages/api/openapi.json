@@ -101,6 +101,10 @@
           "enabled": {
             "type": "boolean"
           },
+          "local": {
+            "type": "boolean",
+            "description": "An admin marked the addon as a provider of local content (the operator's own library). Its sources carry `local` and are ranked up by `local.matchBonus`."
+          },
           "position": {
             "type": "integer",
             "minimum": 0,
@@ -151,6 +155,7 @@
           "state",
           "configurationUrl",
           "enabled",
+          "local",
           "position",
           "fetchedAt",
           "refreshError"
@@ -3518,6 +3523,20 @@
           "matchBonus"
         ]
       },
+      "RankingLocal": {
+        "type": "object",
+        "properties": {
+          "matchBonus": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+          }
+        },
+        "required": [
+          "matchBonus"
+        ]
+      },
       "RankingRelease": {
         "type": "object",
         "properties": {
@@ -3714,6 +3733,9 @@
           },
           "safety": {
             "$ref": "#/components/schemas/RankingSafety"
+          },
+          "local": {
+            "$ref": "#/components/schemas/RankingLocal"
           }
         },
         "required": [
@@ -3727,7 +3749,7 @@
           "release"
         ],
         "additionalProperties": false,
-        "description": "A complete `RankingSettings` document. `binge`, `lastSource`, `debrid` and `safety` may be left out (older presets): they take the defaults."
+        "description": "A complete `RankingSettings` document. `binge`, `lastSource`, `debrid`, `safety` and `local` may be left out (older presets): they take the defaults."
       },
       "RankingSettingsPatch": {
         "type": "object",
@@ -4173,6 +4195,18 @@
               }
             },
             "additionalProperties": false
+          },
+          "local": {
+            "type": "object",
+            "properties": {
+              "matchBonus": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
@@ -4219,6 +4253,9 @@
               },
               "safety": {
                 "$ref": "#/components/schemas/RankingSafety"
+              },
+              "local": {
+                "$ref": "#/components/schemas/RankingLocal"
               }
             },
             "required": [
@@ -4233,7 +4270,8 @@
               "binge",
               "lastSource",
               "debrid",
-              "safety"
+              "safety",
+              "local"
             ],
             "additionalProperties": false,
             "description": "What ranking uses now."
@@ -4276,6 +4314,9 @@
               },
               "safety": {
                 "$ref": "#/components/schemas/RankingSafety"
+              },
+              "local": {
+                "$ref": "#/components/schemas/RankingLocal"
               }
             },
             "required": [
@@ -4290,7 +4331,8 @@
               "binge",
               "lastSource",
               "debrid",
-              "safety"
+              "safety",
+              "local"
             ],
             "additionalProperties": false,
             "description": "Multitap's built-in values."
@@ -4739,6 +4781,18 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "local": {
+                "type": "object",
+                "properties": {
+                  "matchBonus": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable."
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false,
@@ -4918,7 +4972,7 @@
         "properties": {
           "rule": {
             "type": "string",
-            "description": "Stable rule id: `tier`, `uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...",
+            "description": "Stable rule id: `tier`, `uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...",
             "example": "decodeCost"
           },
           "points": {
@@ -5282,6 +5336,13 @@
             ],
             "description": "Present (true) when the list was asked for a profile (`profileId`) and this is the source the profile last played for this video (its `key` equals the profile's `lastSource.sourceIdentity`). Ranked up by `lastSource.matchBonus`."
           },
+          "local": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Present (true) when the source comes from an addon marked as a provider of local content (`PATCH /v1/admin/addons/{id}`). Ranked up by `local.matchBonus`."
+          },
           "flags": {
             "$ref": "#/components/schemas/ItemFlags"
           },
@@ -5538,6 +5599,10 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "local": {
+            "type": "boolean",
+            "description": "Mark the addon as a provider of local content: its sources rank above all others (`local.matchBonus`). Only for an addon that serves nothing but the operator's own library."
           }
         }
       },
@@ -6198,7 +6263,8 @@
     "/v1/admin/addons/{id}": {
       "patch": {
         "operationId": "updateAddon",
-        "summary": "Enable or disable an addon",
+        "summary": "Enable or disable an addon, or mark it as local content",
+        "description": "Absent fields stay as they are. Applies to the next source list.",
         "tags": [
           "admin: addons"
         ],

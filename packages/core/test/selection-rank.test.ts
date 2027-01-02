@@ -326,6 +326,60 @@ describe('rules 2–6: scoring, one row per rule', () => {
   });
 });
 
+describe('local content', () => {
+  const local = (parsed: Partial<ParsedSource> = {}, extra: Partial<SourceCandidate> = {}) =>
+    cand(parsed, { local: true, ...extra });
+  const episode = { name: 'The Expanse', year: 2015, season: 1, episode: 2 };
+  // What Streemarr sends as the description: no title, no episode.
+  const details = 'EN,DE; WEBDL-1080p; x265; EAC3; 5.1; 4.5 GB';
+
+  it('outranks the best other source, even at its own worst', () => {
+    const best = cand(
+      { cached: true, languages: ['eng'] },
+      { key: 'last', bingeGroup: 'g', title: 'The Expanse S01E02' },
+    );
+    const worst = local({
+      height: 2160,
+      hdr: 'dv',
+      codec: 'av1',
+      bitDepth: 10,
+      container: 'm2ts',
+      languages: ['fre'],
+      sizeBytes: 1,
+    });
+    const options = { ...defaults, preferBingeGroup: 'g', lastSource: 'last', runtimeSec: 3600 };
+    for (const when of ['live', 'prepared'] as const) {
+      expect(scoreCandidate(worst, noTonemap, when, options)).toBeGreaterThan(
+        scoreCandidate(best, noTonemap, 'live', options),
+      );
+    }
+  });
+
+  it('needs no title in its text, but a stated other episode loses the bonus', () => {
+    const options = { ...defaults, target: episode, explain: true };
+    const rules = (c: SourceCandidate) =>
+      must(annotate([c], home, 'off', options)[0]).explain?.contributions.map((x) => x.rule);
+    expect(rules(local({}, { title: details }))).toEqual(['tier', 'local', 'resolution']);
+    expect(rules(cand({}, { title: details }))).toContain('titleMismatch');
+    const wrong = rules(local({}, { title: 'The Expanse S01E03 1080p' }));
+    expect(wrong).toContain('episodeMismatch');
+    expect(wrong).not.toContain('local');
+  });
+
+  it('never makes an unplayable source playable, nor lead the playable ones', () => {
+    const list = annotate(
+      [local({ hdr: 'dv', dvProfile: 5 }, { key: 'dv5' }), cand({}, { key: 'plays' })],
+      home,
+      'off',
+      defaults,
+    );
+    expect(sortByRank(list).map((c) => [c.key, c.playable])).toEqual([
+      ['plays', true],
+      ['dv5', false],
+    ]);
+  });
+});
+
 describe('annotate and sortByRank', () => {
   it('keeps addon order, and sortByRank puts playable first, then score, stable', () => {
     const list = [

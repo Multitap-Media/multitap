@@ -212,6 +212,7 @@ export function addonView(record: AddonRecord): Addon {
     state: needsConfiguration(record) ? 'needs-configuration' : 'ready',
     configurationUrl: configurationUrl(record),
     enabled: record.enabled,
+    local: record.local,
     position: record.position,
     fetchedAt: iso(record.fetchedAt),
     refreshError:

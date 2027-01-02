@@ -1,6 +1,6 @@
 ---
 type: Architecture
-title: "Core persistence: tables, migrations 0001 to 0018, backups and restart"
+title: "Core persistence: tables, migrations 0001 to 0019, backups and restart"
 description: "Core's SQLite tables (addons, engines, api_keys, profiles, last_sources, item_player_states, library_items, playback_sessions, engine_sessions, session_subtitle_offsets, prepare_jobs, token_revocations, settings), the full migrations list, online backups and restore, and restart behaviour."
 tags: [persistence, sqlite, migrations, backup, core, architecture]
 generated: { by: "agent/claude-opus-5.6", at: "2027-01-02T00:36:05Z" }
@@ -14,7 +14,7 @@ Source of truth for this topic ((docs:check reads the migrations list from this 
 
 | Table | Contents |
 |---|---|
-| `addons` | id, manifest_url (secret), enabled, position, manifest_json (cached), manifest_fetched_at, created_at |
+| `addons` | id, manifest_url (secret), enabled, local (1 for a provider of local content, [[decision/local-content-by-addon-flag]]), position, manifest_json (cached), manifest_fetched_at, created_at |
 | `engines` | id, name, transport, address (later: pairing), capabilities_json, local_addon, kind, deliveries_json, last_seen, proxy_password (secret) |
 | `api_keys` | id, key_hash, scope (`client`/`admin`/`metrics`), label, created_at, last_used, revoked_at |
 | `profiles` | id, name, created_at, settings_json (the settings a client set, sparse; [[architecture/library-and-profiles]]) |
@@ -39,7 +39,7 @@ scope), `0006_engine_proxy_password` ([[architecture/secrets-policy]]) and
 `0007_engine_session_release_retry` (pending releases, [[architecture/engine-retention]]),
 `0008_session_tracks_binge`, `0009_profile_settings_last_source` ([[architecture/library-and-profiles]], [[architecture/library-and-profiles]])
 and `0010_session_subtitle_offsets` ([[architecture/core-v1-api]]), `0011_item_player_states`
-(the per-item player state, [[architecture/core-v1-api]]) and `0012_prepare_jobs` (the `prepare_jobs` table and `engine_sessions.prepared`, [[architecture/engine-prepare-ahead]]), and `0013_live_sessions` (`live` on `playback_sessions` and `engine_sessions`, [[architecture/media-gateway]]), and `0014_engine_kinds` (`kind` and `deliveries_json` on `engines`, [[architecture/remux-engine]]), and `0015_remux_sessions` (`engine_sessions.remux_json`: the codecs, tracks and length of a remux session, no URL), and `0016_session_media` (`playback_sessions.media_json`: what the probe said of the source, no URL or name, [[architecture/playback-session]]), and `0017_session_file_name` (`playback_sessions.file_name`: the source's file name, never a URL or path), and `0018_media_dolby_vision` (rewrites `media_json` of Dolby Vision sources, no column). The secret columns are listed once in code (`SECRET_COLUMNS`), and a
+(the per-item player state, [[architecture/core-v1-api]]) and `0012_prepare_jobs` (the `prepare_jobs` table and `engine_sessions.prepared`, [[architecture/engine-prepare-ahead]]), and `0013_live_sessions` (`live` on `playback_sessions` and `engine_sessions`, [[architecture/media-gateway]]), and `0014_engine_kinds` (`kind` and `deliveries_json` on `engines`, [[architecture/remux-engine]]), and `0015_remux_sessions` (`engine_sessions.remux_json`: the codecs, tracks and length of a remux session, no URL), and `0016_session_media` (`playback_sessions.media_json`: what the probe said of the source, no URL or name, [[architecture/playback-session]]), and `0017_session_file_name` (`playback_sessions.file_name`: the source's file name, never a URL or path), and `0018_media_dolby_vision` (rewrites `media_json` of Dolby Vision sources, no column), and `0019_addon_local` (`addons.local`). The secret columns are listed once in code (`SECRET_COLUMNS`), and a
 test keeps them out of every API view.
 
 **The connection** (`openDatabase`, `packages/core/src/db/index.ts`): WAL mode

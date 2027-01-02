@@ -1,7 +1,7 @@
 ---
 type: Component
 title: "Ranking settings: scores are settings, stored overrides, presets and language order"
-description: "Every ranking number is an operator setting (tiers, hdr, decodeCost, container, size, language, resolution, release, binge, lastSource, debrid, safety), stored as overrides in core's settings table, changed through /v1/admin/ranking, shareable as presets, with the preferred-language resolution order."
+description: "Every ranking number is an operator setting (tiers, hdr, decodeCost, container, size, language, resolution, release, binge, lastSource, debrid, safety, local), stored as overrides in core's settings table, changed through /v1/admin/ranking, shareable as presets, with the preferred-language resolution order."
 tags: [core, ranking, settings, component]
 generated: { by: "agent/claude-sonnet-5.5", at: "2026-10-17T02:10:23Z" }
 code_refs:
@@ -29,6 +29,7 @@ every number they use is a ranking setting an operator can change:
 | `binge` | bonus for the request's `preferBingeGroup` (auto-next, [[decision/auto-select-and-fallback]]): `5000` by default, more than any tier difference, less than the episode mismatch penalty |
 | `lastSource` | bonus for the source the request's profile last played for this video ([[architecture/library-and-profiles]]): `4000` by default, more than any tier difference; with the binge bonus (`9000`) still below the episode mismatch penalty |
 | `debrid` | `uncachedPenalty`: subtracted from a debrid link marked not cached (rule 2), `2000` by default |
+| `local` | `matchBonus`: bonus for a source of an addon marked `local` (rule 2), `15000` by default, more than every other tier and bonus together |
 | `safety` | `titlePatterns` (plain phrases, whole words, case-insensitive; defaults `delete all`, `remove all`, `clear all`, `wipe`, `purge all`, `format`) and `idPrefixes` (default none): what flags an item or source `destructive` (below). Not a score |
 
 - **Stored in core's database** (`settings`), over built-in defaults: only the
@@ -55,7 +56,7 @@ every number they use is a ranking setting an operator can change:
   request names a `profileId`, [[architecture/library-and-profiles]]), else the instance default. A `PUT`
   preset must now include `language.secondaryMatchBonus` (added after phase
   2's first presets); the later groups (`binge`, `lastSource`, `debrid`,
-  `safety`) may be left out of a `PUT` and take the defaults, so older presets
+  `safety`, `local`) may be left out of a `PUT` and take the defaults, so older presets
   still import.
 
 Related: [[concept/source-ranking]], [[decision/destructive-items-flagged]], [[decision/auto-select-and-fallback]], [[architecture/core-v1-api]], [[architecture/core-events-sse]], [[architecture/library-and-profiles]], [[architecture/configuration]].

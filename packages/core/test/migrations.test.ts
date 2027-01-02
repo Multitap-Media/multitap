@@ -296,3 +296,21 @@ describe('0018_media_dolby_vision', () => {
     expect(await stored()).toEqual(before);
   });
 });
+
+describe('0019_addon_local', () => {
+  it('leaves the addons there are unmarked, and can be undone', async () => {
+    const db = fileDb();
+    const migrator = new Migrator({ db, provider: migrationFiles() });
+    expect((await migrator.migrateTo('0018_media_dolby_vision')).error).toBeUndefined();
+    await sql`INSERT INTO addons (id, manifest_url, position, manifest_json, manifest_fetched_at, created_at) VALUES ('a', 'u', 0, '{}', 1, 1)`.execute(
+      db,
+    );
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    const read = await sql`SELECT id, local FROM addons`.execute(db);
+    expect(read.rows).toEqual([{ id: 'a', local: 0 }]);
+    expect((await migrator.migrateTo('0018_media_dolby_vision')).error).toBeUndefined();
+    const { rows } = await sql`SELECT * FROM addons`.execute(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('local');
+  });
+});

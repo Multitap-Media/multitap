@@ -46,6 +46,13 @@ The next release is a minor one (`/v1` changes in a breaking way).
 - **A `player` can limit the frame rate** (`video[].maxFrameRate`), by codec and
   height: give two entries for one that does 4K at 30 and 1080p at 60. A source
   whose frame rate is unknown is let through.
+- **Local content ranks first.** An admin can mark an addon that serves the
+  operator's own library (Streemarr, for example) with `local: true` on
+  `PATCH /v1/admin/addons/{id}`. Its sources carry `local` and get
+  `local.matchBonus` (a new ranking settings group, `15000`), more than every
+  other tier and bonus together. They aren't scored as a title mismatch, since
+  such an addon finds files by id and may not name the title; a stated other
+  episode still counts. Presets without the `local` group still import.
 - **Everyone who watches a remux session shares one session on Stremio's
   server,** and so one reading of the source and one of the engine's
   `liveConcurrency`. Until now each viewer took one. Multitap keeps the last

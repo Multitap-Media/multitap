@@ -159,7 +159,10 @@ export interface paths {
         delete: operations["removeAddon"];
         options?: never;
         head?: never;
-        /** Enable or disable an addon */
+        /**
+         * Enable or disable an addon, or mark it as local content
+         * @description Absent fields stay as they are. Applies to the next source list.
+         */
         patch: operations["updateAddon"];
         trace?: never;
     };
@@ -988,6 +991,8 @@ export interface components {
              */
             configurationUrl: string | null;
             enabled: boolean;
+            /** @description An admin marked the addon as a provider of local content (the operator's own library). Its sources carry `local` and are ranked up by `local.matchBonus`. */
+            local: boolean;
             /** @description Collection order; 0 is asked first. */
             position: number;
             /**
@@ -2433,6 +2438,10 @@ export interface components {
             /** @description The candidate is the source the request's profile last played for this video (`lastUsed`). Above any tier difference, and with `binge.matchBonus` still below the episode mismatch penalty; it never makes an unplayable candidate playable. */
             matchBonus: number;
         };
+        RankingLocal: {
+            /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+            matchBonus: number;
+        };
         RankingRelease: {
             /** @description Pre-release junk, per type. */
             junkPenalty: {
@@ -2478,7 +2487,7 @@ export interface components {
              */
             idPrefixes: string[];
         };
-        /** @description A complete `RankingSettings` document. `binge`, `lastSource`, `debrid` and `safety` may be left out (older presets): they take the defaults. */
+        /** @description A complete `RankingSettings` document. `binge`, `lastSource`, `debrid`, `safety` and `local` may be left out (older presets): they take the defaults. */
         RankingSettingsInput: {
             tiers: components["schemas"]["RankingTiers"];
             hdr: components["schemas"]["RankingHdr"];
@@ -2492,6 +2501,7 @@ export interface components {
             lastSource?: components["schemas"]["RankingLastSource"];
             debrid?: components["schemas"]["RankingDebrid"];
             safety?: components["schemas"]["RankingSafety"];
+            local?: components["schemas"]["RankingLocal"];
         };
         /** @description Any subset of `RankingSettings`; unknown fields are rejected. */
         RankingSettingsPatch: {
@@ -2635,6 +2645,10 @@ export interface components {
                  */
                 idPrefixes?: string[];
             };
+            local?: {
+                /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+                matchBonus?: number;
+            };
         };
         RankingSettingsView: {
             /** @description What ranking uses now. */
@@ -2651,6 +2665,7 @@ export interface components {
                 lastSource: components["schemas"]["RankingLastSource"];
                 debrid: components["schemas"]["RankingDebrid"];
                 safety: components["schemas"]["RankingSafety"];
+                local: components["schemas"]["RankingLocal"];
             };
             /** @description Multitap's built-in values. */
             defaults: {
@@ -2666,6 +2681,7 @@ export interface components {
                 lastSource: components["schemas"]["RankingLastSource"];
                 debrid: components["schemas"]["RankingDebrid"];
                 safety: components["schemas"]["RankingSafety"];
+                local: components["schemas"]["RankingLocal"];
             };
             /** @description Only what an operator changed. */
             overrides: {
@@ -2809,6 +2825,10 @@ export interface components {
                      */
                     idPrefixes?: string[];
                 };
+                local?: {
+                    /** @description The source comes from an addon marked as a provider of local content (`local`), and states no other episode. Above every other tier and bonus together; it never makes an unplayable candidate playable. */
+                    matchBonus?: number;
+                };
             };
         };
         RankingSize: {
@@ -2856,7 +2876,7 @@ export interface components {
         };
         ScoreContribution: {
             /**
-             * @description Stable rule id: `tier`, `uncached`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...
+             * @description Stable rule id: `tier`, `uncached`, `local`, `hdr`, `decodeCost`, `container`, `size`, `language`, `languageSecondary`, `binge`, `lastSource`, `resolution`, `preparedOnly`, `release`, `titleMismatch`, `episodeMismatch`, ...
              * @example decodeCost
              */
             rule: string;
@@ -3039,6 +3059,11 @@ export interface components {
              * @enum {boolean}
              */
             lastUsed?: true;
+            /**
+             * @description Present (true) when the source comes from an addon marked as a provider of local content (`PATCH /v1/admin/addons/{id}`). Ranked up by `local.matchBonus`.
+             * @enum {boolean}
+             */
+            local?: true;
             flags?: components["schemas"]["ItemFlags"];
             /** @description The rules behind `score` and `playable`. Only with `explain=true`. */
             explain?: {
@@ -3131,6 +3156,8 @@ export interface components {
         };
         UpdateAddon: {
             enabled?: boolean;
+            /** @description Mark the addon as a provider of local content: its sources rank above all others (`local.matchBonus`). Only for an addon that serves nothing but the operator's own library. */
+            local?: boolean;
         };
         /**
          * @description Each field given replaces the stored value (null clears it); fields left out are kept. Unknown fields are rejected.
