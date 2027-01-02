@@ -183,6 +183,7 @@ async function startLocked(
         ids,
         releaseRetryBaseMs: config.sessions.sweepIntervalMs,
         releaseRetryMaxMs: config.engines.healthMaxBackoffMs,
+        cacheBytes: config.engines.remuxCacheBytes,
         privateHosts: addons.guard,
       }),
     },

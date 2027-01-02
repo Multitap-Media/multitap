@@ -3,7 +3,7 @@ type: Discovery
 title: "Stremio's server as a remux engine: works from v4.25.0, but refuses some films (trial)"
 description: "A trial of Stremio's closed-source server.js as a remux engine: on v4.25.0 generated files are copied frame for frame and play on an iPhone, and six of eight real files are copied, but two 4K films are refused by a keyframe rule; also session limits, the cost of several instances, and what an adapter must handle."
 tags: [engine, remux, hls, stremio, ios, discovery]
-generated: { by: "agent/claude-opus-5.6", at: "2027-01-01T18:10:00Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-02T12:00:00Z" }
 status: draft
 ---
 
@@ -70,7 +70,32 @@ ffmpeg's share is per session either way.
 - An unknown info hash never answered within 60 s, so the adapter needs its own time limit.
 - Destroying the session leaves the torrent loaded; `GET /{infoHash}/remove` unloads it.
 
-**Two requests at once.** One session asked for two distant positions at the same time cancels one or both (`500`, "Segment is canceled"); two viewers reading on at different positions got almost nothing but errors. Taking turns works (0.1 to 0.2 s each), and so does a session per viewer, which the adapter uses since 2027-01-01 ([[architecture/remux-engine]], with figures). One player that seeks while a segment loads is fine, whether or not it drops the old request.
+**Two requests at once.** One session asked for two distant positions at the same time cancels one or both (`500`, "Segment is canceled"); two viewers reading on at different positions got almost nothing but errors. Taking turns works (0.1 to 0.2 s each), and so does a session per viewer, which the adapter used for a day ([[decision/remux-shared-cache]]). One player that seeks while a segment loads is fine, whether or not it drops the old request.
+
+**How far apart players on one session may be** (v4.25.0, 2027-01-02; a 1080p and a 4K film of 4 and 12 Mbit/s, a source that waits 0.3 s per request and gives 10 MB/s per connection, scripted players, 45 s each). From the code: the server keeps only the last segment of each track (about 6 s of video, 4 s of audio), and a request for any other than that or the next one restarts ffmpeg there. What counts is the segment being asked for, so how far each player has buffered, not only where it plays.
+
+| One session, asked directly (1080p) | Failed requests | Requests to the source | Read from it |
+|---|---|---|---|
+| Two players, same buffer or 3 s apart | 0 of 129 | 12 | 52 to 54 MB |
+| 6 s apart | 21 of 83 | 151 | 173 MB |
+| 30 s apart | 21 of 91 | 174 | 213 MB |
+| Buffers of 100, 50 and 30 s at one position | 41 of 142, one player stood still for 10.7 s | 212 | 233 MB |
+| A third joins at the playhead of two with 30 s | 11 of 81, and it had not started after 30 s | 69 | 106 MB |
+| Three jump within 0.5 s, buffers of 30, 30 and 50 s | 19 of 140, two waited 28 s | 99 | 180 MB |
+
+The 4K film gave the same picture. With a local source without delay there were few or no failures (0 to 5), but up to 246 requests to it.
+
+**The same players through a small cache in front** (a stand-in for Multitap: one request at a time per track, the last 16 video and 23 audio segments kept, about 95 s, oldest dropped first) had no failure and no stall in any of the cases above that were run again with it:
+
+| 1080p | One session with the cache | A session per viewer |
+|---|---|---|
+| Buffers of 100, 50 and 30 s | 12 requests, 95 MB | 36, 212 MB |
+| A third joins | 12, 54 MB, started at once | 36, 144 MB, started in 2.4 s |
+| Three jump | 24, 115 MB | 72, 297 MB |
+
+It held up to 27 MB for the 1080p film and 171 MB for the 4K one. Dropping the *least recently used* segment instead loses what a slower player still needs: 66 requests and 167 MB in the first case. Two players 500 s apart still don't fit on one session: with the cache they failed at nothing, but stood still for 5 s each. No real player and no debrid link was used. Multitap does this since 2027-01-02, with the same results ([[architecture/remux-engine]]).
+
+**Different tracks on one session** (the same day, two viewers on two audio tracks, then on two subtitle tracks): with `transcodeTrackConcurrency` at its default of 1, asking at the same time failed 12 of 24 audio requests, and taking turns took 2.6 s per segment and 120 requests to the source. At 4 none failed, in 0.3 s on average and with 8 requests. Subtitles never failed: 2.4 s at 1, 0.6 s at 4.
 
 **Audio and subtitles** in desktop Chromium with hls.js: switching the audio track took effect, and the subtitles matched the picture.
 

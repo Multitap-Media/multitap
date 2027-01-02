@@ -324,7 +324,7 @@ export const CreateSessionSchema = z
     }),
     delivery: z.enum(DELIVERY_REQUESTS).optional().meta({
       description:
-        'Default `auto`: with a `player`, a `remux` when it takes the source and an engine can copy it, else `transcode`; without one `transcode`; or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), gives each viewer a session of their own on the engine, within its `liveConcurrency`, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.',
+        'Default `auto`: with a `player`, a `remux` when it takes the source and an engine can copy it, else `transcode`; without one `transcode`; or for a live source the HLS proxy of the engine with no transcode (the session then says `live: true` and `delivery: direct`). `transcode` refuses a live source (`failureReason: live`). `remux` copies the video into HLS and converts only the audio, to AAC: it needs an engine that can (`engine`, else any that has it in its `deliveries`), shares one session on the engine among its viewers, within the engine’s `liveConcurrency`, and fails with `delivery-unavailable` rather than transcode. `direct` gets `501`.',
     }),
     mode: z.enum(SESSION_MODES).optional().meta({
       description:

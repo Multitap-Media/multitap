@@ -1,3 +1,7 @@
+## 2027-01-02
+* **Creation**: `decision/remux-shared-cache.md` (maintainer): viewers of a remux share one session on Stremio's server, through segments its adapter keeps in memory (`MULTITAP_REMUX_CACHE_BYTES`). Built, not released. Updated `architecture/remux-engine.md`, `architecture/media-gateway-proxy.md`, `architecture/configuration.md`, `decision/index.md` and `project-map.md`.
+* **Update**: Measured how far apart players on one session of Stremio's server may be, what a segment cache in front changes, and several audio and subtitle tracks at once. Updated `discovery/stremio-server-remux-trial.md`.
+
 ## 2027-01-01
 * **Update**: Multitap 0.3.0 released (a session's `media` replaces `progress.info`: breaking, so a minor). Updated `process/core-release.md` (the `v0.3.0` tag).
 * **Update**: A session has `media`, its source's details from the probe (frame rate, profile, bit depth and more), stored with it; `progress.info` is gone (breaking). Updated `architecture/playback-session.md`, `architecture/engine-module.md`, `architecture/media-gateway.md` and `architecture/core-persistence.md` (migration 0016).

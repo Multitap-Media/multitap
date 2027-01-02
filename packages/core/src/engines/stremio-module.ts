@@ -5,12 +5,13 @@
  * is checked against the server's own rule before a session is made, and the
  * session's output once it is.
  *
- * Each viewer has a session of their own there ({@link RemuxSlots}).
+ * Everyone who watches a playback session shares one session there, through
+ * the segments kept in {@link RemuxCache}.
  *
  * The server forgets a session after two to four idle minutes. Every request
  * carries what the session is made of, so the next one brings it back, after a
  * restart too. Its errors are all `500`s; {@link StremioEngineModule.fetchMedia}
- * turns them into `404`, `503` and `502`.
+ * turns them into `404` and `502`.
  *
  * `mediaURL`s are secrets (okf:architecture/secrets-policy): they are stored
  * only in `engine_sessions.media_url` and never logged at `info` and above.
@@ -25,7 +26,6 @@ import { detailOf, EngineSessionNotFoundError, isAbort, pointsAtEngine } from '.
 import { frameRateOf } from './frame-rate.ts';
 import type {
   EngineHandle,
-  FetchMediaOptions,
   PrepareRequest,
   PrepareResult,
   SourceFacts,
@@ -34,6 +34,7 @@ import type {
 import { correctInit, videoOfInit, type InitVideo } from './mp4-init.ts';
 import type { EngineRegistry, StremioEntry } from './registry.ts';
 import { EngineReleases } from './releases.ts';
+import { bodyOf, RemuxCache, type RemuxSegment } from './remux-cache.ts';
 import { RemuxSlots } from './remux-slots.ts';
 import {
   hasTrackOf,
@@ -55,6 +56,7 @@ import {
   isRemuxVersion,
   STREMIO_MIN_VERSION,
   stremioError,
+  type StremioSettings,
   type StremioSource,
 } from './stremio.ts';
 import { EngineTransportError } from './transport.ts';
@@ -69,6 +71,8 @@ export interface StremioModuleOptions {
   statsRefreshMs?: number;
   releaseRetryBaseMs?: number;
   releaseRetryMaxMs?: number;
+  /** The most segment bytes kept in memory per session. Default 256 MiB. */
+  cacheBytes?: number;
   /**
    * Checks every source's host before the engine gets it: Stremio's server
    * fetches private addresses without objection (okf:architecture/addon-private-host-guard).
@@ -82,6 +86,11 @@ const LIMIT_TTL_MS = 60_000;
 /** Largest playlist read: a long film's has thousands of lines, each with the whole source URL. */
 const PLAYLIST_MAX_BYTES = 64 * 1024 * 1024;
 const INIT_MAX_BYTES = 1024 * 1024;
+/** Largest segment read: 12 s at over 300 Mbit/s. */
+const SEGMENT_MAX_BYTES = 512 * 1024 * 1024;
+/** Time for a segment's body, which the server sends once it has all of it. */
+const SEGMENT_BODY_MS = 60_000;
+const DEFAULT_CACHE_BYTES = 256 * 1024 * 1024;
 /** Used when the server doesn't know the source's bitrate. */
 const DEFAULT_BITRATE = 10_000_000;
 
@@ -89,10 +98,18 @@ interface SessionState {
   engineId: string;
   source: StremioSource;
   remux: RemuxSession;
+  segments: RemuxCache;
   status: EngineStatus;
   torrent?: { infoHash: string; fileIdx: number };
   statsAt: number;
   statsRefreshing: boolean;
+}
+
+interface Limits {
+  /** Sessions at once. */
+  sessions: number;
+  /** Tracks of one kind a session works on at once. */
+  tracks: number;
 }
 
 type Failure = Extract<PrepareResult, { ok: false }>;
@@ -128,6 +145,27 @@ async function readAtMost(res: Response, max: number): Promise<Buffer | undefine
   return Buffer.concat(chunks);
 }
 
+/** {@link readAtMost}, given up after `ms` or when `signal` aborts. */
+async function readWithin(
+  res: Response,
+  max: number,
+  ms: number,
+  signal: AbortSignal,
+): Promise<Buffer | undefined> {
+  const late = AbortSignal.timeout(ms);
+  const ended = Promise.withResolvers<undefined>();
+  const end = () => {
+    ended.resolve(undefined);
+  };
+  const stop = AbortSignal.any([late, signal]);
+  stop.addEventListener('abort', end, { once: true });
+  try {
+    return await Promise.race([readAtMost(res, max), ended.promise]);
+  } finally {
+    stop.removeEventListener('abort', end);
+  }
+}
+
 const videoOf = (probe: StremioProbe) => probe.streams.find((s) => s.track === 'video');
 
 function factsOf(probe: StremioProbe, init: InitVideo): SourceFacts {
@@ -156,7 +194,7 @@ export class StremioEngineModule implements OwnedEngineModule {
   readonly #releases: EngineReleases;
   readonly #sessions = new Map<string, SessionState>();
   readonly #slots: RemuxSlots;
-  readonly #limits = new Map<string, { limit: number; at: number }>();
+  readonly #limits = new Map<string, Limits & { at: number }>();
   /** Torrents a prepare is using before its session's row exists, by engine and info hash. */
   readonly #preparing = new Map<string, number>();
   readonly #background = new Set<Promise<unknown>>();
@@ -259,7 +297,7 @@ export class StremioEngineModule implements OwnedEngineModule {
       );
       return fail('delivery-unavailable', false);
     }
-    const limit = this.#setLimit(entry, settings.transcodeConcurrency);
+    const limit = this.#setLimits(entry, settings).sessions;
     // Asked again below, when the slot is taken: no source is read for nothing.
     if (!this.#slots.hasRoom(engine.id, limit)) return fail('engine-busy', true);
 
@@ -358,6 +396,7 @@ export class StremioEngineModule implements OwnedEngineModule {
         engineId: engine.id,
         source,
         remux,
+        segments: this.#newCache(engine.id),
         status,
         ...(torrent === undefined ? {} : { torrent }),
         statsAt: 0,
@@ -464,10 +503,12 @@ export class StremioEngineModule implements OwnedEngineModule {
       .executeTakeFirst();
     if (earlier !== undefined) {
       const handle = { engineId: request.engineId, sid: earlier.sid };
-      const others = this.#forgetState(handle);
+      this.#forgetState(handle);
       await this.#releases.forget(handle);
       const entry = await this.#o.registry.getStremio(request.engineId);
-      if (entry !== undefined) this.#track(this.#endAll(entry, [earlier.sid, ...others]));
+      if (entry !== undefined) {
+        this.#track(entry.client.destroy(earlier.sid).catch(() => undefined));
+      }
     }
     await db
       .insertInto('engine_sessions')
@@ -488,33 +529,55 @@ export class StremioEngineModule implements OwnedEngineModule {
 
   // ---- Limits -----------------------------------------------------------------------
 
-  /** The engine's limit: what its operator configured here, at most what the server keeps. */
-  #setLimit({ engine }: StremioEntry, concurrency: number): number {
+  /** The engine's limits: what its operator configured here, at most what the server keeps. */
+  #setLimits(
+    { engine }: StremioEntry,
+    { transcodeConcurrency: concurrency, transcodeTrackConcurrency: tracks }: StremioSettings,
+  ): Limits {
     const { liveConcurrency } = engine.capabilities;
-    const limit = Math.min(concurrency, liveConcurrency);
-    if (concurrency < liveConcurrency && this.#limits.get(engine.id)?.limit !== limit) {
+    const sessions = Math.min(concurrency, liveConcurrency);
+    const known = this.#limits.get(engine.id);
+    if (concurrency < liveConcurrency && known?.sessions !== sessions) {
       this.#o.logger.warn(
         { engineId: engine.id, transcodeConcurrency: concurrency, liveConcurrency },
         "the engine's transcodeConcurrency setting is lower than its liveConcurrency here; the lower one applies",
       );
     }
-    this.#limits.set(engine.id, { limit, at: this.#o.clock() });
-    return limit;
+    if (tracks === 1 && known?.tracks !== tracks) {
+      this.#o.logger.info(
+        { engineId: engine.id, transcodeTrackConcurrency: tracks },
+        "the engine's transcodeTrackConcurrency setting is 1: viewers of one session who choose different audio or subtitle tracks slow each other down",
+      );
+    }
+    const limits = { sessions, tracks, at: this.#o.clock() };
+    this.#limits.set(engine.id, limits);
+    return limits;
   }
 
-  async #limitOf(entry: StremioEntry): Promise<number> {
+  async #limitsOf(entry: StremioEntry): Promise<Limits> {
     const known = this.#limits.get(entry.engine.id);
-    if (known !== undefined && this.#o.clock() - known.at < LIMIT_TTL_MS) return known.limit;
+    if (known !== undefined && this.#o.clock() - known.at < LIMIT_TTL_MS) return known;
     try {
-      const { transcodeConcurrency } = await entry.client.settings();
-      return this.#setLimit(entry, transcodeConcurrency);
+      return this.#setLimits(entry, await entry.client.settings());
     } catch {
       // The media request itself will say what's wrong.
-      return known?.limit ?? entry.engine.capabilities.liveConcurrency;
+      return known ?? { sessions: entry.engine.capabilities.liveConcurrency, tracks: 1 };
     }
   }
 
   // ---- Media ------------------------------------------------------------------------
+
+  #newCache(engineId: string): RemuxCache {
+    return new RemuxCache(engineId, this.#o.cacheBytes ?? DEFAULT_CACHE_BYTES);
+  }
+
+  /** Frees the memory of sessions nobody has asked anything of for minutes, as the server does. */
+  #emptyIdle(): void {
+    for (const [key, { engineId, segments }] of this.#sessions) {
+      const sid = key.slice(engineId.length + 1);
+      if (segments.bytes > 0 && !this.#slots.has(engineId, sid)) segments.empty();
+    }
+  }
 
   /** The session from memory, else (after a restart) from its row. */
   async #session(handle: EngineHandle, selfBase: string): Promise<SessionState> {
@@ -538,6 +601,7 @@ export class StremioEngineModule implements OwnedEngineModule {
         maxAudioChannels: remux.maxAudioChannels,
       },
       remux,
+      segments: this.#newCache(handle.engineId),
       status: { phase: 'ready' },
       ...(torrent === undefined ? {} : { torrent }),
       statsAt: 0,
@@ -547,17 +611,12 @@ export class StremioEngineModule implements OwnedEngineModule {
     return state;
   }
 
-  async fetchMedia(
-    handle: EngineHandle,
-    file: string,
-    signal?: AbortSignal,
-    { viewer }: FetchMediaOptions = {},
-  ): Promise<Response> {
-    const { registry, logger, ids } = this.#o;
+  async fetchMedia(handle: EngineHandle, file: string, signal?: AbortSignal): Promise<Response> {
+    const { registry, logger } = this.#o;
     const { engineId } = handle;
     const entry = await registry.getStremio(handle.engineId);
     if (entry === undefined) throw new EngineSessionNotFoundError(handle);
-    const { source, remux } = await this.#session(handle, entry.client.selfBase);
+    const { source, remux, segments } = await this.#session(handle, entry.client.selfBase);
     const kind = remuxFileKind(file);
     if (kind === undefined) return emptyResponse(404);
     if (file === 'master.m3u8') {
@@ -568,35 +627,42 @@ export class StremioEngineModule implements OwnedEngineModule {
     }
     if (!hasTrackOf(remux, file)) return emptyResponse(404);
     const log = logger.child({ engineId, sid: handle.sid });
-    const limit = await this.#limitOf(entry);
-    const sid =
-      viewer !== undefined
-        ? this.#slots.forViewer(engineId, handle.sid, viewer, limit, () => ids.engineSession())
-        : this.#slots.claim(engineId, handle.sid, limit)
-          ? handle.sid
-          : undefined;
-    if (sid === undefined) {
+    const limits = await this.#limitsOf(entry);
+    const room = this.#slots.claim(engineId, handle.sid, limits.sessions);
+    this.#emptyIdle();
+    if (!room) {
       log.info('remux file refused: the engine plays as many sessions as it can');
       return emptyResponse(503);
     }
 
-    const res = await entry.client.file(sid, file, source, { signal });
-    if (res.status !== 200) {
+    const failed = async (res: Response) => {
       const detail = (await stremioError(res, 'file')).detail ?? '';
       log.debug({ kind, detail }, 'stremio engine: a file failed');
-      if (detail.includes('out of range')) return emptyResponse(404);
-      // Given up for a newer position: asking again would take that one away.
-      if (detail.includes('canceled')) return emptyResponse(503);
-      return emptyResponse(502);
-    }
+      return detail.includes('out of range') ? 404 : 502;
+    };
     if (kind === 'segment' || kind === 'subtitle') {
-      const headers = new Headers({
-        'Content-Type': kind === 'segment' ? 'video/mp4' : 'text/vtt; charset=utf-8',
+      const track = file.slice(0, file.indexOf('/'));
+      // A server that works on one track of a kind would cancel one for the other.
+      const lane = limits.tracks > 1 ? track : track.replace(/\d+$/, '');
+      const load = async (stop: AbortSignal): Promise<RemuxSegment> => {
+        const res = await entry.client.file(handle.sid, file, source, { signal: stop });
+        if (res.status !== 200) return { status: await failed(res), bytes: new Uint8Array() };
+        const bytes = await readWithin(res, SEGMENT_MAX_BYTES, SEGMENT_BODY_MS, stop);
+        if (bytes !== undefined) return { status: 200, bytes };
+        log.warn({ kind }, 'remux file refused: too large, or its body took too long');
+        return { status: 502, bytes: new Uint8Array() };
+      };
+      const { status, bytes } = await segments.get(file, lane, load, signal);
+      if (status !== 200) return emptyResponse(status);
+      return new Response(bodyOf(bytes), {
+        headers: {
+          'Content-Type': kind === 'segment' ? 'video/mp4' : 'text/vtt; charset=utf-8',
+          'Content-Length': String(bytes.byteLength),
+        },
       });
-      const length = res.headers.get('content-length');
-      if (length !== null) headers.set('Content-Length', length);
-      return new Response(res.body, { headers });
     }
+    const res = await entry.client.file(handle.sid, file, source, { signal });
+    if (res.status !== 200) return emptyResponse(await failed(res));
     const bytes = await readAtMost(res, kind === 'init' ? INIT_MAX_BYTES : PLAYLIST_MAX_BYTES);
     if (bytes !== undefined && kind === 'init') {
       return new Response(correctInit(bytes), { headers: { 'Content-Type': 'video/mp4' } });
@@ -673,20 +739,16 @@ export class StremioEngineModule implements OwnedEngineModule {
 
   // ---- Release ----------------------------------------------------------------------
 
-  /** Returns the engine sessions its further viewers had: they have no row, and no retry. */
-  #forgetState(handle: EngineHandle): string[] {
-    this.#sessions.delete(keyOf(handle.engineId, handle.sid));
+  #forgetState({ engineId, sid }: EngineHandle): void {
+    const key = keyOf(engineId, sid);
+    this.#sessions.get(key)?.segments.close();
+    this.#sessions.delete(key);
     // The server needs no rest after a destroy: what it keeps of it gives way first.
-    return this.#slots.end(handle.engineId, handle.sid);
-  }
-
-  /** Ends engine sessions as far as the server answers; it drops idle ones by itself. */
-  async #endAll({ client }: StremioEntry, sids: string[]): Promise<void> {
-    await Promise.all(sids.map((sid) => client.destroy(sid).catch(() => undefined)));
+    this.#slots.free(engineId, sid);
   }
 
   async release(handle: EngineHandle): Promise<void> {
-    const others = this.#forgetState(handle);
+    this.#forgetState(handle);
     if (this.#o.registry.isOnline(handle.engineId) === false) {
       await this.#releases.markPending(handle);
       throw new EngineTransportError(
@@ -696,9 +758,6 @@ export class StremioEngineModule implements OwnedEngineModule {
       );
     }
     try {
-      // Before the torrent they read is removed.
-      const entry = await this.#o.registry.getStremio(handle.engineId);
-      if (entry !== undefined) await this.#endAll(entry, others);
       await this.#deleteOnEngine(handle);
     } catch (err) {
       await this.#releases.markPending(handle);

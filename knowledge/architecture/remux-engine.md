@@ -3,7 +3,7 @@ type: Architecture
 title: "Engine kinds, and remux through Stremio's server"
 description: "Engines have a kind and declare the deliveries they can produce, and Multitap chooses one for a session. The adapter for Stremio's server as built, its limits and gateway names, and how auto chooses a remux and falls back to a transcode."
 tags: [engine, remux, stremio, adapter, delivery, architecture]
-generated: { by: "agent/claude-opus-5.6", at: "2027-01-01T18:40:00Z" }
+generated: { by: "agent/claude-opus-5.6", at: "2027-01-02T12:00:00Z" }
 code_refs:
   - "packages/core/src/engines/kinds.ts"
   - "packages/core/src/engines/router.ts"
@@ -11,6 +11,7 @@ code_refs:
   - "packages/core/src/engines/stremio.ts"
   - "packages/core/src/engines/remux.ts"
   - "packages/core/src/engines/remux-slots.ts"
+  - "packages/core/src/engines/remux-cache.ts"
   - "packages/core/src/engines/mp4-init.ts"
   - "packages/core/src/sessions/delivery.ts"
 status: draft
@@ -72,17 +73,20 @@ As built: `StremioEngineModule`, its client `stremio.ts`, and the rules in `remu
 - **HEVC.** Relabel `hev1` as `hvc1` in `video0/init.mp4`.
 - **Late audio.** Remove an empty edit from `audioN/init.mp4`: the segment times already hold the delay, so it would count twice. Tried with sound 1.5 s late: hls.js placed it right. It starts such a film where the sound does, past the first silent moments.
 - **Release.** `GET /hlsv2/{sid}/destroy`. A destroyed id answers `500` until it ages out, so every remux session mints a new `sid` and never reuses a row's. Destroying an unknown id also answers `500`; any answer counts as released. A torrent stays loaded after it: the adapter also sends `GET /{infoHash}/remove` once no other session uses that torrent.
-- **Errors.** Everything is a `500`. A segment past the end becomes `404`; one given up for a newer position becomes `503`, which the gateway doesn't ask for again, as that would take the newer one away; the rest become `502`.
-- **Health.** `GET /heartbeat`, then `GET /settings` for `serverVersion` and `transcodeConcurrency`. A version below 4.25.0 is refused for remux (the HEVC timing bug).
+- **Errors.** Everything is a `500`. A segment past the end becomes `404`; the rest become `502`, which the gateway asks for once more.
+- **Health.** `GET /heartbeat`, then `GET /settings` for `serverVersion`, `transcodeConcurrency` and `transcodeTrackConcurrency`. A version below 4.25.0 is refused for remux (the HEVC timing bug).
 
 ## Limits
 
 - **Sessions.** `transcodeConcurrency` is 1 by default: a second session destroys the first, with no error for either. So the limit is hard, unlike `liveConcurrency` today. The slots are the lower of that setting and the engine's `liveConcurrency`. A session has one until it is released or four minutes after its last request. With none free, a new session fails with `engine-busy`, and one that was paused for longer gets an error for its files rather than end another's. A release frees the slot at once, or the next episode would wait: a destroyed session the server still remembers can at worst push out a paused one, which comes back with its next request. Multitap reads the setting and warns when it is lower than configured; the operator raises it.
 - **Several instances** work, as separate engines, and cost little: about 90 to 110 MB of memory each and no measurable CPU. They add ports, settings and processes to run, so one instance with a higher `transcodeConcurrency` is the default advice. More instances are for other hosts, or to keep one crash from ending every session.
-- **Positions.** `transcodeTrackConcurrency` is also 1: one ffmpeg per track kind and session. Two viewers at different positions cancel each other's segments. So each viewer of a playback session has a server session of their own (`RemuxSlots`).
-- **Viewers.** The gateway passes the media token's subject to the module. The first viewer gets the server session made at prepare; each further one's is made by their first request for a file other than the master, under a new id, and takes a slot like any other. All end with the playback session. They are kept in memory only: after a restart of Multitap each viewer gets one again, and the server drops the old ones by itself.
-- **When no slot is free,** a newcomer takes the place of another viewer of the *same* playback session, the one idle longest, and never of another session. A client may give one person a new subject (after a reconnect, say), and that must not lock them out. If the displaced viewer asks again, both are there: they get the place back, and the newcomer's files answer `502` until somebody has asked for nothing for 30 s (`VIEWER_IDLE_MS`) or a slot is free. Nothing tells a client beforehand how many viewers fit.
-- **Measured** (v4.25.0, 2027-01-01, local files): two viewers reading on at different places in one film. On one shared session 24 of 48 requests failed; with their own, none of 144 did (three films, 1080p and 4K), the slowest in 0.9 s. Nor did any of 72 for three viewers with three slots.
+- **Positions.** The server keeps the last segment of each track and works on one position: a request for any other than that segment or the next restarts ffmpeg and cancels the one under way.
+- **Viewers share the session** ([[decision/remux-shared-cache]]), through the segments the adapter keeps (`RemuxCache`). A segment in memory is served from there. Requests for the same one share its fetch. Anything else is asked of the server, one request at a time per track. The oldest segments go once a session has more than `MULTITAP_REMUX_CACHE_BYTES` (256 MiB): not the least recently used, as that is what a viewer who has buffered less needs next. Playlists and `init.mp4` aren't kept.
+- **What the limit covers.** It has to hold the film between the viewer who has buffered least, or joins, and the one who has buffered most: with hls.js up to about 60 MB or 30 s, whichever is more. Under that, segments are made again: more reads of the source, and stalls when a source is slow.
+- **A fetch goes on while anybody waits for it,** and is given up once nobody does, so a jump needn't wait for the segment it leaves. A failure is kept by nobody: the next request asks again. A segment is sent on once Multitap has all of it, as the server does too.
+- **Memory** is freed when the session ends. One that is idle for four minutes loses its segments at the next request for any session.
+- **Tracks.** `transcodeTrackConcurrency` is 1 by default: one audio track and one subtitle track per session. Then the adapter asks for one segment per *kind* of track at a time, which works but is slow when viewers choose different ones (2.6 s per segment in a test with a source that waits 0.3 s, against 0.3 s with the setting at 4). Multitap says so in its log once; the operator raises it.
+- **Measured** (2027-01-02, v4.25.0 and a complete Multitap on one Windows laptop, scripted players, a source that waits 0.3 s per request): two or three viewers with buffers of 30 to 100 s, one who joins, and all who jump: none of some 1050 requests failed, at 4, 12 and 37 Mbit/s. Three viewers cost 12 requests to the source and 54 to 94 MB, against 36 and 144 to 212 MB with a server session each. Somebody who joined started at once. Multitap used some 200 MB at 4 Mbit/s and 600 to 730 MB with two or three 4K sessions. Two viewers 500 s apart stood still for 5 s each in 45 s, without an error.
 
 ## Choosing
 
@@ -107,7 +111,7 @@ Direct and remux share the failure reason `delivery-unavailable` (`failureReason
 
 - A remux session's `mediaEntry` is `master.m3u8`.
 - For remux sessions only: `video0.m3u8`, `(audio|subtitle)N.m3u8`, `{track}/init.mp4`, `{track}/segmentN.m4s` and `subtitleN/segmentN.vtt`, and only for tracks the session has. `Content-Type` is set by kind of file. Segments count from 1; the `lastSegment` of a viewer stays from 0.
-- A request ends with its viewer: nothing else waits for the segment.
+- A request ends with its viewer; the fetch behind it goes on while others wait for it.
 - Requests keep the session alive and count as load on its engine.
 
 ## Security and operation
@@ -130,17 +134,18 @@ Each is one pull request, except the first.
 4. **Explicit `delivery: 'remux'`** (built 2027-01-01, in 0.2.6): the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists). Run against the real v4.25.0 on Windows too: nine real files came out as in the trial, as did a torrent, and a generated clip played in Chromium with hls.js.
 5. **`auto` chooses remux** (built 2027-01-01, in 0.2.6), with the fallback to a transcode. Run with the real server and nine real files, for a player with HEVC and one without: what can be copied was, the rest was transcoded (on a fake engine).
 6. **Deployment guide** (written 2027-01-01): `docs/stremio-engine.md`, for Docker, Linux and Windows. Its Docker setup, firewall rules and services are still to be run for real.
+7. **Viewers share a server session** (built 2027-01-02, not released): the segment cache, in place of a server session per viewer.
 
 Explicit direct play needs only step 2, so it can come at any point after that.
 
 ## Tests that matter most
 
-In `remux-sessions.test.ts`. No source URL or password in any response or log. Two sessions at a limit of one. A missing keyframe index. Release, then play the same source again. A pause longer than four minutes. A restart of Multitap and of each engine in mid-play. The engine going offline before and during playback. Two remux engines, one full. A refused film moving to the engine that transcodes.
+In `remux-sessions.test.ts`. No source URL or password in any response or log. Two sessions at a limit of one. A missing keyframe index. Release, then play the same source again. A pause longer than four minutes. A restart of Multitap and of each engine in mid-play. The engine going offline before and during playback. Two remux engines, one full. Viewers of one session at different segments and audio tracks (and `remux-cache.test.ts`). A refused film moving to the engine that transcodes.
 
 ## Questions for the maintainer
 
 1. When a request names no engine, may Multitap use one other than the default? **Yes** (owner, 2027-01-01): it may choose freely.
 2. May Multitap raise `transcodeConcurrency` itself through `POST /settings`? *Suggested: no; it warns, and the operator owns the engine's settings.*
-3. Should a party whose players can all decode the source ever use remux? *Open again: the one-position limit is gone, with a slot per viewer. Every copied stream has the film's full bitrate, and keeping viewers in sync on a remux is untested.*
+3. Should a party whose players can all decode the source ever use remux? *Open again: the one-position limit is gone for viewers who watch together ([[decision/remux-shared-cache]]). Every copied stream has the film's full bitrate, and keeping viewers in sync on a remux is untested.*
 
 Related: [[concept/engine-descriptor]], [[architecture/engine-module]], [[architecture/media-gateway]], [[architecture/engine-session-lifecycle]], [[architecture/secrets-policy]].

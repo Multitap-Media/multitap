@@ -292,15 +292,17 @@ Multitap's address for it is `http://127.0.0.1:11480`, or the machine's address.
 
 ## Add it to Multitap
 
-**First its own limit.** It keeps one session at once and drops the other when a
-second starts. To allow two, tell it so; it remembers:
+**First its own limits.** It keeps one session at once and drops the other when a
+second starts, and a session works on one audio and one subtitle track at a time.
+To allow two sessions, and people in one session to choose different languages,
+tell it so; it remembers:
 
 ```bash
 curl -X POST http://127.0.0.1:11480/settings -H 'Content-Type: application/json' \
-  -d '{"transcodeConcurrency":2}'
+  -d '{"transcodeConcurrency":2,"transcodeTrackConcurrency":4}'
 # in Docker:
 docker compose exec stremio wget -qO- --header 'Content-Type: application/json' \
-  --post-data '{"transcodeConcurrency":2}' http://127.0.0.1:11470/settings
+  --post-data '{"transcodeConcurrency":2,"transcodeTrackConcurrency":4}' http://127.0.0.1:11470/settings
 ```
 
 A remux costs little: two small ffmpeg processes, one of them encoding sound. Your
@@ -339,8 +341,9 @@ curl -X POST localhost:8080/v1/sessions -H "Authorization: Bearer $KEY" \
 
 Clients get a remux by themselves once they send `player`, what they can play, with
 a session. For a session several people watch, send what
-all their players can play. Each viewer takes one of the engine's sessions, so
-`liveConcurrency` is how many people can watch copied films at once.
+all their players can play. They share one of the engine's sessions, so
+`liveConcurrency` is how many films can be watched at once. Multitap keeps up to
+256 MiB of each in memory for that (`MULTITAP_REMUX_CACHE_BYTES`).
 
 ## Updates
 
@@ -357,6 +360,7 @@ otherwise gives transcodes or `delivery-unavailable`, not broken films.
 | `delivery-unavailable` | The film can't be copied, the player doesn't take it, or the server is too old. Multitap's log says which (`source cannot be copied`, `the player or the request rules out a remux`, `too old to remux`). MPEG-TS files and films with badly placed keyframes are ordinary cases |
 | `engine-busy` | As many sessions as it may have. One that is paused counts for four minutes |
 | "`transcodeConcurrency` setting is lower" in the log | Raise it on the server, or lower `liveConcurrency` |
+| "`transcodeTrackConcurrency` setting is 1" in the log | People in one session who choose different audio or subtitles slow each other down. Raise it on the server |
 | Plain links work; torrents, or sources with headers, don't | The port in the address isn't the one the server listens on, or it shares 11470 with the other engine ([Ports](#ports-give-it-its-own)) |
 | `probe-failed` for everything | It can't resolve names or reach the internet: the DNS notes in A and B |
 | `auto` always transcodes | The client sends no `player`, or the film's name already rules a remux out |

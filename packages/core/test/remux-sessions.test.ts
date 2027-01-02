@@ -6,7 +6,7 @@ import type { CreateSession, PlayerCapabilities } from '@multitap/api';
 import type { Stream } from '@multitap/addon-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { putEngine } from '../src/engines/index.ts';
-import { SLOT_IDLE_MS, VIEWER_IDLE_MS } from '../src/engines/remux-slots.ts';
+import { SLOT_IDLE_MS } from '../src/engines/remux-slots.ts';
 import { StremioEngineModule } from '../src/engines/stremio-module.ts';
 import { EngineTransportError } from '../src/engines/transport.ts';
 import { createMediaApp } from '../src/gateway/app.ts';
@@ -403,57 +403,79 @@ describe('the engine’s limit', () => {
 });
 
 describe('several viewers of one session', () => {
-  /** The engine session each request for `file` went to. */
-  const sidsOf = (copier: FakeStremio, file: string) =>
-    copier.requestsTo(`/${file}?`).map((path) => path.split('/')[2]);
+  const segments = (copier: FakeStremio) =>
+    copier.requests.flatMap((path) => /([a-z]+\d+\/segment\d+)/.exec(path)?.[1] ?? []);
 
-  it('each has an engine session of their own, the first the one it was prepared with', async () => {
-    const { r, copier, create, viewer, sidOf } = await setup();
-    copier.transcodeConcurrency = 2;
+  it('share one engine session and one slot, and each segment is made once', async () => {
+    const { copier, create, viewer, sidOf } = await setup();
+    copier.segmentMs = 5;
     const { id } = await create(film());
-    const [a, b] = [await viewer(id, 'a'), await viewer(id, 'b')];
-    for (const get of [a, b, a, b]) expect((await get('video0/segment3.m4s')).status).toBe(200);
-    const [first, second, ...again] = sidsOf(copier, 'video0/segment3.m4s');
-    expect(first).toBe(await sidOf(id));
-    expect(second).not.toBe(first);
-    expect(again).toEqual([first, second]);
-    // A new session would end one of theirs.
-    expect(await create(film())).toMatchObject({ status: 'failed', failureReason: 'engine-busy' });
-    await r.service.release(id, 'request');
-    await r.settle();
-    expect(copier.alive).toEqual([]);
-    expect((await create(film())).status).toBe('ready');
-  });
-
-  it('a further one is refused while the others play, and no session is pushed out', async () => {
-    const { r, copier, create, viewer, sidOf } = await setup();
-    const { id } = await create(film());
-    const [a, b] = [await viewer(id, 'a'), await viewer(id, 'b')];
-    expect((await a('video0/segment3.m4s')).status).toBe(200);
-    // It may be the same person on a new token: let in, until the first is heard from.
-    expect((await b('video0/segment3.m4s')).status).toBe(200);
-    expect((await a('video0/segment4.m4s')).status).toBe(200);
-    expect((await b('video0/segment4.m4s')).status).toBe(502);
-    expect((await b('master.m3u8')).status).toBe(200);
+    const all = await Promise.all(['a', 'b', 'c'].map((name) => viewer(id, name)));
+    const play = async (get: (typeof all)[number], from: number) => {
+      const bodies: string[] = [];
+      for (let n = from; n < from + 4; n += 1) {
+        const res = await get(`video0/segment${String(n)}.m4s`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('video/mp4');
+        bodies.push(await res.text());
+      }
+      return bodies;
+    };
+    // Each has buffered more than the next; on the engine itself they would cancel each other.
+    const played = await Promise.all(all.map((get, i) => play(get, 5 - 2 * i)));
+    expect(played[2]).toEqual([1, 2, 3, 4].map((n) => `video0 ${String(n)}`));
+    expect(segments(copier).sort()).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `video0/segment${String(n)}`),
+    );
     expect(copier.alive).toEqual([await sidOf(id)]);
-    r.clock.advance(VIEWER_IDLE_MS);
-    expect((await b('video0/segment4.m4s')).status).toBe(200);
   });
 
-  it('a torrent goes once every viewer’s session is ended', async () => {
+  it('choose different audio tracks, whether or not the engine works on both at once', async () => {
+    for (const tracks of [1, 4]) {
+      const two = [1, 2].map(() => ({ codec: 'ac3', channels: 6 }));
+      const { copier, create, viewer, r } = await setup({ media: { audio: two } });
+      copier.transcodeTrackConcurrency = tracks;
+      copier.segmentMs = 5;
+      const { id } = await create(film());
+      const get = await viewer(id);
+      const answers = await Promise.all(
+        [1, 2, 3].flatMap((n) =>
+          [0, 1].map(async (track) => get(`audio${String(track)}/segment${String(n)}.m4s`)),
+        ),
+      );
+      expect(answers.map(({ status }) => status)).toEqual(Array(6).fill(200));
+      expect(r.log.text().includes('transcodeTrackConcurrency setting is 1')).toBe(tracks === 1);
+    }
+  });
+
+  it('a viewer who leaves takes nothing from another who waits', async () => {
+    const { r, copier, create, sidOf } = await setup();
+    copier.segmentMs = 20;
+    const handle = { engineId: 'copier', sid: await sidOf((await create(film())).id) };
+    const leaves = new AbortController();
+    const left = r.engines.fetchMedia(handle, 'video0/segment3.m4s', leaves.signal);
+    const stays = r.engines.fetchMedia(handle, 'video0/segment3.m4s');
+    setTimeout(() => {
+      leaves.abort();
+    }, 5);
+    await expect(left).rejects.toMatchObject({ code: 'aborted' });
+    expect(await (await stays).text()).toBe('video0 3');
+    expect(segments(copier)).toEqual(['video0/segment3']);
+  });
+
+  it('segments stay until the session is released, or nobody asked for minutes', async () => {
     const { r, copier, create, viewer } = await setup();
     copier.transcodeConcurrency = 2;
-    copier.torrents.set(IH_GOOD, [{ name: 'film.mkv', length: 5 }]);
-    copier.media.set(`http://127.0.0.1:11470/${IH_GOOD}/0`, fakeMedia());
-    const { id, status } = await create(torrentStream(IH_GOOD));
-    expect(status).toBe('ready');
-    for (const name of ['a', 'b']) await (await viewer(id, name))('video0/segment1.m4s');
-    copier.requests.length = 0;
-    await r.service.release(id, 'request');
-    await r.settle();
-    const ends = copier.requests.map((path) => path.split('/').at(-1));
-    expect(ends.filter((end) => end === 'destroy')).toHaveLength(2);
-    expect(ends.at(-1)).toBe('remove');
+    const [one, two] = [await create(film()), await create(film())];
+    const [a, b] = [await viewer(one.id), await viewer(two.id)];
+    for (const get of [a, a, b]) await get('video0/segment1.m4s');
+    expect(segments(copier)).toHaveLength(2);
+    r.clock.advance(SLOT_IDLE_MS);
+    await b('video0/segment2.m4s');
+    await a('video0/segment1.m4s');
+    expect(segments(copier).filter((file) => file === 'video0/segment1')).toHaveLength(3);
+    await r.service.release(one.id, 'request');
+    expect((await a('video0/segment1.m4s')).status).toBe(410);
   });
 });
 
@@ -508,14 +530,12 @@ describe('a session that goes on', () => {
 });
 
 describe('errors', () => {
-  it('a segment past the end is a 404, one given up for another position isn’t asked for again', async () => {
+  it('a segment past the end is a 404, one the engine gave up is asked for again', async () => {
     const { copier, create, viewer } = await setup();
     const get = await viewer((await create(film())).id);
     expect((await get('video0/segment99.m4s')).status).toBe(404);
     copier.cancelNext = true;
-    const before = copier.requests.length;
-    expect((await get('video0/segment9.m4s')).status).toBe(502);
-    expect(copier.requests.length).toBe(before + 1);
+    expect((await get('video0/segment9.m4s')).status).toBe(200);
   });
 
   it('a source that fails is a 502 without its name, and plays on when it is back', async () => {

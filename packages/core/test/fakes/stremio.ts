@@ -10,6 +10,8 @@
  * - One session more than `transcodeConcurrency` ends the least recently used
  *   ones without an error.
  * - A destroyed id answers `500` until {@link FakeStremio.forgetDestroyed}.
+ * - A segment asked for while another one of its track is made cancels that one,
+ *   and so does one of another track of its kind over `transcodeTrackConcurrency` 1.
  * - Every URI in a playlist carries the whole query, `mediaURL` included.
  * - What it can't copy it transcodes without saying so (4 s segments, H.264).
  * - Every error is a `500` with a JSON `code` and `message`.
@@ -115,6 +117,8 @@ interface Session {
   query: string;
   touched: number;
   destroyed: boolean;
+  /** Per track, or kind of track, the segment it makes. */
+  making: Map<string, string>;
 }
 
 const ENTRIES: Record<string, { entry: string; config: Buffer[] }> = {
@@ -125,6 +129,9 @@ const ENTRIES: Record<string, { entry: string; config: Buffer[] }> = {
 export class FakeStremio {
   version: string | undefined = '4.25.0';
   transcodeConcurrency = 1;
+  transcodeTrackConcurrency = 1;
+  /** Wait this long before a segment is answered. */
+  segmentMs = 0;
   online = true;
   readonly media = new Map<string, FakeMedia>();
   /** By info hash: the files of torrents with peers. Others never answer a create. */
@@ -204,7 +211,11 @@ export class FakeStremio {
     app.get('/settings', (c) =>
       c.json({
         options: [],
-        values: { serverVersion: this.version, transcodeConcurrency: this.transcodeConcurrency },
+        values: {
+          serverVersion: this.version,
+          transcodeConcurrency: this.transcodeConcurrency,
+          transcodeTrackConcurrency: this.transcodeTrackConcurrency,
+        },
       }),
     );
     app.get('/opensubHash', (c) =>
@@ -281,7 +292,7 @@ export class FakeStremio {
       return c.body(null, 200);
     });
 
-    app.get('/hlsv2/:sid/*', (c) => {
+    app.get('/hlsv2/:sid/*', async (c) => {
       const url = new URL(c.req.url);
       const sid = c.req.param('sid');
       const file = url.pathname.split('/').slice(3).join('/');
@@ -293,7 +304,7 @@ export class FakeStremio {
         }
         const recent = [...this.sessions].sort(([, a], [, b]) => b.touched - a.touched);
         for (const [id] of recent.slice(this.transcodeConcurrency - 1)) this.sessions.delete(id);
-        session = { query: url.search.slice(1), touched: 0, destroyed: false };
+        session = { query: url.search.slice(1), touched: 0, destroyed: false, making: new Map() };
         this.sessions.set(sid, session);
       }
       session.touched = this.#tick += 1;
@@ -301,7 +312,18 @@ export class FakeStremio {
       const made = new URLSearchParams(session.query);
       const media = this.#mediaOf(made.get('mediaURL') ?? '');
       if (media === undefined) return error(c, 10, 'Failed to read hls playlist: source gone');
-      return this.#file(c, file, media, made, session.query, error);
+      if (!/\/segment\d+\./.test(file) || this.segmentMs === 0) {
+        return this.#file(c, file, media, made, session.query, error);
+      }
+      const { making, query: raw } = session;
+      const track = file.slice(0, file.indexOf('/'));
+      const key = this.transcodeTrackConcurrency > 1 ? track : track.replace(/\d+$/, '');
+      making.set(key, file);
+      await new Promise((resolve) => setTimeout(resolve, this.segmentMs));
+      if (making.get(key) !== file) {
+        return error(c, 30, 'Failed to read media segment: Segment is canceled');
+      }
+      return this.#file(c, file, media, made, raw, error);
     });
     return app;
   }

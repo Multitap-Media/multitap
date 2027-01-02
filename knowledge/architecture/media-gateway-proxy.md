@@ -47,7 +47,8 @@ Source of truth for the gateway's proxy behaviour  The URL scheme and status cod
   engine session, so a second viewer never creates another. The gateway
   doesn't coalesce requests itself: it forwards each viewer's segment request,
   and the engine's per-segment lock ([[architecture/engine-hls-model]]) makes concurrent requests for one
-  segment share one ffmpeg job and its cached output.
+  segment share one ffmpeg job and its cached output. Stremio's server has no
+  such cache, so its adapter keeps one ([[decision/remux-shared-cache]]).
 - **Timeouts:** segment requests may legitimately take as long as
   `STREMIO_HLS_SEGMENT_TIMEOUT` (slow software decode). Don't time out sooner
   (`MULTITAP_ENGINE_TIMEOUT_MEDIA_MS`, default 200 s, above the reference engine's 180 s).

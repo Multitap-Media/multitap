@@ -324,18 +324,14 @@ async function serveMedia(
   // Segments ignore the viewer's disconnect (okf:architecture/media-gateway-proxy): the engine kills a
   // transcode whose request goes away, and other viewers may be waiting on it.
   // A live session's are only proxied, so they end with their viewer. So do a
-  // remux session's: each viewer has their own on the engine, which works on
-  // one position (okf:architecture/remux-engine).
+  // remux session's: its module knows who else waits (okf:architecture/remux-engine).
   const segment = kind === 'segment';
   const detach = segment && !live && !remux;
   const viewerSignal = c.req.raw.signal;
   const rangeHeader = live && segment ? c.req.header('range') : undefined;
   const range = rangeHeader !== undefined && BYTE_RANGE.test(rangeHeader) ? rangeHeader : undefined;
   const fetchFile = (signal: AbortSignal | undefined) =>
-    services.engines.fetchMedia(target.handle, file, signal, {
-      viewer: sub,
-      ...(range === undefined ? {} : { range }),
-    });
+    services.engines.fetchMedia(target.handle, file, signal, range === undefined ? {} : { range });
   let upstream: Response;
   try {
     upstream = await fetchFile(detach ? undefined : viewerSignal);

@@ -173,8 +173,6 @@ export type EnginePrepareResult =
 export interface FetchMediaOptions {
   /** For a live segment. */
   range?: string | undefined;
-  /** Who asks: the media token's subject. An engine that works on one position per session keeps viewers apart by it. */
-  viewer?: string | undefined;
 }
 
 export interface EngineModule {
