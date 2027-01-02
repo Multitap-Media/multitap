@@ -1,4 +1,5 @@
 ## 2027-01-01
+* **Update**: Multitap 0.3.0 released (a session's `media` replaces `progress.info`: breaking, so a minor). Updated `process/core-release.md` (the `v0.3.0` tag).
 * **Update**: A session has `media`, its source's details from the probe (frame rate, profile, bit depth and more), stored with it; `progress.info` is gone (breaking). Updated `architecture/playback-session.md`, `architecture/engine-module.md`, `architecture/media-gateway.md` and `architecture/core-persistence.md` (migration 0016).
 * **Update**: Multitap 0.2.7 released (`noMeta` on catalog and search items; `/v1` only gains a field, so a patch). Updated `process/core-release.md` (the `v0.2.7` tag).
 * **Update**: Catalog and search items carry `noMeta` when no addon serves meta for them. Updated `architecture/normalized-addon-types.md` and `architecture/core-v1-api.md`.

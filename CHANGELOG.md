@@ -27,6 +27,8 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
+## 0.3.0 (2027-01-01)
+
 ### Breaking changes
 
 - **`progress.info` is gone; a session has `media` instead**
