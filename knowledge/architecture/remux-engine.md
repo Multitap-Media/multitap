@@ -134,7 +134,7 @@ Each is one pull request, except the first.
 4. **Explicit `delivery: 'remux'`** (built 2027-01-01, in 0.2.6): the Stremio module, the gateway and a fake Stremio server that copies its habits (eviction, destroyed ids, `500`s, URLs in playlists). Run against the real v4.25.0 on Windows too: nine real files came out as in the trial, as did a torrent, and a generated clip played in Chromium with hls.js.
 5. **`auto` chooses remux** (built 2027-01-01, in 0.2.6), with the fallback to a transcode. Run with the real server and nine real files, for a player with HEVC and one without: what can be copied was, the rest was transcoded (on a fake engine).
 6. **Deployment guide** (written 2027-01-01): `docs/stremio-engine.md`, for Docker, Linux and Windows. Its Docker setup, firewall rules and services are still to be run for real.
-7. **Viewers share a server session** (built 2027-01-02, not released): the segment cache, in place of a server session per viewer.
+7. **Viewers share a server session** (built 2027-01-02, in 0.4.0): the segment cache, in place of a server session per viewer.
 
 Explicit direct play needs only step 2, so it can come at any point after that.
 

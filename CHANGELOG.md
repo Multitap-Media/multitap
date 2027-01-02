@@ -27,7 +27,7 @@ repository; their tags are not part of this repository's history.
 
 ## Unreleased
 
-The next release is a minor one (`/v1` changes in a breaking way).
+## 0.4.0 (2027-01-02)
 
 ### Breaking changes
 
